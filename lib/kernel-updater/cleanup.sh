@@ -1652,7 +1652,7 @@ _ku_cl_entry_times() {
         printf 'it is no directory'
         return 1
     elif [[ $name != *.* ]] || ! ku_valid_release "${name%.*}" ||
-        ! _ku_cl_epoch "${name##*.}" stamp; then
+        ! ku_stamp_epoch "${name##*.}" stamp; then
         printf 'its name is not RELEASE.YYYYmmddTHHMMSSZ'
         return 1
     fi
@@ -1703,36 +1703,12 @@ _ku_cl_entry_times() {
     if [[ -s $real/seen ]]; then
         line=""
         { IFS= read -r line < "$real/seen"; } 2> /dev/null || :
-        if ! _ku_cl_epoch "$line" seen; then
+        if ! ku_stamp_epoch "$line" seen; then
             printf 'its seen holds no time as YYYYmmddTHHMMSSZ'
             return 1
         fi
     fi
     printf '%s %s' "$stamp" "$seen"
-}
-
-# Set the variable named VAR to the UTC time STAMP, written as YYYYmmddTHHMMSSZ, in seconds
-# since the epoch, and return 0. Returns 1 when STAMP has not that form or names no time there
-# is, such as 31 November, or one before 1970.
-_ku_cl_epoch() {
-    local cl_y cl_m cl_d cl_era cl_yoe cl_doy cl_days cl_secs cl_back
-    [[ $1 =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z$ ]] || return 1
-    cl_y=$(( 10#${BASH_REMATCH[1]} )) cl_m=$(( 10#${BASH_REMATCH[2]} ))
-    cl_d=$(( 10#${BASH_REMATCH[3]} ))
-    (( cl_y >= 1970 && cl_m >= 1 && cl_m <= 12 && cl_d >= 1 )) || return 1
-    # The days since 1970-01-01 in the Gregorian calendar, its years counted from 1 March so
-    # that a leap day ends one, as Howard Hinnant's days_from_civil counts them.
-    cl_y=$(( cl_y - (cl_m <= 2) ))
-    cl_era=$(( cl_y / 400 ))
-    cl_yoe=$(( cl_y - cl_era * 400 ))
-    cl_doy=$(( (153 * ((cl_m + 9) % 12) + 2) / 5 + cl_d - 1 ))
-    cl_days=$(( cl_era * 146097 + cl_yoe * 365 + cl_yoe / 4 - cl_yoe / 100 + cl_doy - 719468 ))
-    cl_secs=$(( cl_days * 86400 + 10#${BASH_REMATCH[4]} * 3600 + 10#${BASH_REMATCH[5]} * 60
-        + 10#${BASH_REMATCH[6]} ))
-    # A stamp that names no real time, such as 31 November or hour 25, comes back as another.
-    TZ=UTC0 printf -v cl_back '%(%Y%m%dT%H%M%SZ)T' "$cl_secs"
-    [[ $cl_back == "$1" ]] || return 1
-    printf -v "$2" '%s' "$cl_secs"
 }
 
 # Print how old a quarantine entry whose newer time is THEN is at NOW, both in seconds since

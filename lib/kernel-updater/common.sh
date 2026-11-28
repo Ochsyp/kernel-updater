@@ -101,7 +101,8 @@ ku_join() {
 # =======================================================
 
 # Run a command, or with --dry-run only print it on stderr, each argument shell-quoted.
-# Returns the command's status; a dry run returns 0.
+# Returns the command's status; a dry run returns 0. Its callers all come after their own
+# return for a dry run, so this branch is only a safety net.
 ku_run() {
     local quoted
     printf -v quoted ' %q' "$@"
@@ -243,6 +244,22 @@ ku_install_traps() {
 # Print the absolute PATH resolved under KU_ROOT.
 ku_path() {
     printf '%s\n' "${KU_ROOT%/}$1"
+}
+
+# Set the variable named VAR to the UTC time STAMP, written as YYYYmmddTHHMMSSZ, in seconds
+# since the epoch, as GNU date counts. Returns 1, leaving VAR alone, when STAMP has not that form
+# or names no time there is, such as 31 November or hour 25, or one before 1970.
+ku_stamp_epoch() {
+    local _se_secs _se_back
+    [[ $1 =~ ^([0-9]{4})[0-9]{4}T[0-9]{6}Z$ ]] || return 1
+    (( 10#${BASH_REMATCH[1]} >= 1970 )) || return 1
+    _se_secs=$(date -u -d "${1:0:4}-${1:4:2}-${1:6:2} ${1:9:2}:${1:11:2}:${1:13:2} UTC" +%s \
+        2> /dev/null) || return 1
+    [[ $_se_secs =~ ^[0-9]+$ ]] || return 1
+    # A stamp that names no real time comes back as another, where date takes it at all.
+    TZ=UTC0 printf -v _se_back '%(%Y%m%dT%H%M%SZ)T' "$_se_secs"
+    [[ $_se_back == "$1" ]] || return 1
+    printf -v "$2" '%s' "$_se_secs"
 }
 
 # Return 0 when the directory DIR belongs to root and group and others cannot write it, or

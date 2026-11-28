@@ -22,6 +22,10 @@ KU_MG_LEGACY=" (legacy entries)"
 # The files on partition 1 the stages read and write.
 KU_MG_GRUB=multibootusb/grub/grub.cfg KU_MG_KALI=multibootusb/grub/kali.cfg
 
+# The files a stage may put in its backup directory, in the order its MANIFEST lists them.
+KU_MG_BACKUP_NAMES=(stage written kernel-img.conf kernel-img.conf.absent root-links.list
+    grub.cfg kali.cfg kali.cfg.absent)
+
 # The keys detect fills, in the order it appends them; grub_floor may follow.
 KU_MG_KEYS=(boot_fs_uuid boot_luks_uuid disk_ptuuid p1_fs_uuid root_device)
 
@@ -2623,10 +2627,8 @@ _ku_mg_newest_stamp() {
 
 # Print the UTC stamp one second after STAMP, as GNU date counts. Returns 1 when it cannot.
 _ku_mg_stamp_after() {
-    local s=$1 epoch out
-    epoch=$(date -u -d "${s:0:4}-${s:4:2}-${s:6:2} ${s:9:2}:${s:11:2}:${s:13:2} UTC" +%s) ||
-        return 1
-    [[ $epoch =~ ^[0-9]+$ ]] || return 1
+    local epoch out
+    ku_stamp_epoch "$1" epoch || return 1
     out=$(date -u -d "@$(( epoch + 1 ))" +%Y%m%dT%H%M%SZ) || return 1
     [[ $out =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || return 1
     printf '%s\n' "$out"
@@ -2657,8 +2659,7 @@ _ku_mg_backup_drop() {
         KU_MG_BACKUP=""
         return 0
     fi
-    for name in MANIFEST MANIFEST.new stage deploy written kernel-img.conf \
-        kernel-img.conf.absent root-links.list grub.cfg kali.cfg kali.cfg.absent; do
+    for name in MANIFEST MANIFEST.new "${KU_MG_BACKUP_NAMES[@]}"; do
         rm -f -- "$KU_MG_BACKUP/$name" || :
     done
     if ! rmdir -- "$KU_MG_BACKUP" 2> /dev/null &&
@@ -2707,8 +2708,7 @@ _ku_mg_deploy_files() {
 # changed beside an empty backup. From then on the backup stays, whatever happens.
 _ku_mg_manifest() {
     local name hash sums=""
-    for name in stage deploy written kernel-img.conf kernel-img.conf.absent root-links.list \
-        grub.cfg kali.cfg kali.cfg.absent; do
+    for name in "${KU_MG_BACKUP_NAMES[@]}"; do
         [[ -f $KU_MG_BACKUP/$name ]] || continue
         hash=$(ku_sha256 "$KU_MG_BACKUP/$name") || _ku_mg_backup_fail
         sums+="$hash  $name"$'\n'
