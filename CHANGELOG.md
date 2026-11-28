@@ -11,7 +11,9 @@ Each version is the GitHub release `vX.Y.Z`.
 
 - Tests that the dry runs of `migrate`'s system and finalize stages, and of `all` once detect is
   done, change nothing, the stick included; and that `cleanup` moves no tree into a quarantine,
-  and deletes nothing there, while others can enter it or change the folder that holds it.
+  and deletes nothing there, while others own or can enter it or change the folder that holds
+  it. The tests read nothing from the terminal or pipe bats was started from, so a stub without
+  a body no longer waits there for ever.
 
 ### Fixed
 

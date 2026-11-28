@@ -11,6 +11,11 @@
 # shellcheck source=.github/standard/tests/lib.bash
 source "${BASH_SOURCE[0]%/*}/../.github/standard/tests/lib.bash"
 
+# The tests read nothing from where bats was started: mkstub reads a stub's body from stdin,
+# so a stub without one, such as 'mkstub flock', would wait for ever on an open terminal or
+# pipe. A heredoc still gives a stub its body.
+exec < /dev/null
+
 # The directory of the running .bats file, and the repository root, found from this file so
 # that tests in subdirectories share it.
 # shellcheck disable=SC2034 # read by the .bats files
