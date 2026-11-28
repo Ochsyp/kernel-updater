@@ -24,6 +24,13 @@ SCAN="$REPO_DIR/.githooks/privacy-scan"
     done <<< "$stderr"
 }
 
+@test "A test reads nothing from the terminal or pipe bats was started from" {
+    # helpers.bash points stdin at /dev/null, so a read in a test, such as mkstub's for a stub
+    # without a body, meets the end at once instead of waiting for an open terminal or pipe.
+    run bash -c 'IFS= read -r -t 5 -d "" line; printf "%s\n" "$?"'
+    [ "$output" = 1 ]
+}
+
 @test "The scripts and hooks are stored executable" {
     cd "$REPO_DIR"
     local f
