@@ -2627,8 +2627,10 @@ _ku_mg_newest_stamp() {
 
 # Print the UTC stamp one second after STAMP, as GNU date counts. Returns 1 when it cannot.
 _ku_mg_stamp_after() {
-    local epoch out
-    ku_stamp_epoch "$1" epoch || return 1
+    local s=$1 epoch out
+    epoch=$(date -u -d "${s:0:4}-${s:4:2}-${s:6:2} ${s:9:2}:${s:11:2}:${s:13:2} UTC" +%s) ||
+        return 1
+    [[ $epoch =~ ^[0-9]+$ ]] || return 1
     out=$(date -u -d "@$(( epoch + 1 ))" +%Y%m%dT%H%M%SZ) || return 1
     [[ $out =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || return 1
     printf '%s\n' "$out"

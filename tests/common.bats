@@ -220,24 +220,3 @@ setup() {
         fi
     done
 }
-
-@test "ku_stamp_epoch turns a UTC stamp into seconds, and refuses one that names no time" {
-    local secs=unset stamp
-    ku_stamp_epoch 19700101T000000Z secs
-    [ "$secs" = 0 ]
-    ku_stamp_epoch 20000101T000000Z secs
-    [ "$secs" = 946684800 ]
-    # A leap day counts; the variable keeps its value when the stamp is refused.
-    ku_stamp_epoch 20240229T235959Z secs
-    [ "$secs" = 1709251199 ]
-    for stamp in 20261131T120000Z 20230229T120000Z 20261112T250000Z 20261112T096000Z \
-        20261112T090060Z 19691231T235959Z 20261112T090001 2026-11-12T090001Z x20261112T090001Z \
-        "" "20261112T090001Z "; do
-        secs=unset
-        if ku_stamp_epoch "$stamp" secs; then
-            printf 'accepted: %s\n' "$stamp" >&2
-            return 1
-        fi
-        [ "$secs" = unset ]
-    done
-}

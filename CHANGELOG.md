@@ -18,8 +18,7 @@ Each version is the GitHub release `vX.Y.Z`.
 ### Changed
 
 - Without any change to what the tool does: `migrate` lists a backup's names once, without the
-  dead name `deploy`; `cleanup` and `migrate` turn a UTC stamp into seconds through one helper,
-  `ku_stamp_epoch`; and `ku_run`'s comment says that its dry-run branch is a safety net.
+  dead name `deploy`, and `ku_run`'s comment says that its dry-run branch is a safety net.
 
 ### Fixed
 
