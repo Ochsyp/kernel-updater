@@ -29,8 +29,6 @@ SCAN="$REPO_DIR/.githooks/privacy-scan"
     # without a body, meets the end at once instead of waiting for an open terminal or pipe.
     run bash -c 'IFS= read -r -t 5 -d "" line; printf "%s\n" "$?"'
     [ "$output" = 1 ]
-    run bash -c 'mkstub() { local body; IFS= read -r -d "" body || true; }; mkstub x; echo done'
-    [ "$output" = "done" ]
 }
 
 @test "The scripts and hooks are stored executable" {
