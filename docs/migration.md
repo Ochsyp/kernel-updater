@@ -46,7 +46,7 @@ In Kali, in a new empty folder, install the newest release. Set `v` to its versi
 [releases page](https://github.com/Ochsyp/kernel-updater/releases) shows it:
 
 ```bash
-v=1.0.0
+v=1.0.1
 curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/kernel-updater-$v.tar.gz"
 curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
@@ -270,7 +270,7 @@ To get the scripts onto Windows, download the release there too. In PowerShell, 
 administrator, in a new empty folder, set `$v` to the version you installed in Kali and run:
 
 ```powershell
-$v = '1.0.0'
+$v = '1.0.1'
 curl.exe -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/kernel-updater-$v.tar.gz"
 curl.exe -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256SUMS"
 (Get-FileHash "kernel-updater-$v.tar.gz" -Algorithm SHA256).Hash -eq ((Select-String -Path SHA256SUMS -Pattern "  kernel-updater-$v.tar.gz$").Line -split '  ')[0]

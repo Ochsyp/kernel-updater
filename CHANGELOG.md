@@ -7,6 +7,20 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-29
+
+Fixes and one Windows script for 1.0.0. Install it over 1.0.0 the same way; nothing is to be
+migrated, and the configuration, the baseline and the backups stay as they are. What you may
+notice:
+
+- `migrate --write-fat` asks its last question in other words: it names Windows step B's new script.
+- The Windows steps have a new script and must be taken from one release together. Their text when
+  no BOOT is found is new, and a second USB volume labelled BOOT is refused also when it has no
+  drive letter.
+- `migrate`'s system stage exits 75 while apt or dpkg works, and `baseline` exits 66 when partition
+  1 holds none of the files it watches, where both went on.
+- Fewer kernel configures are stopped for a missing key file in the initrd.
+
 ### Added
 
 - Windows step B is a script too, `stick-b-check-boot.ps1`: it says whether Windows can open BOOT,
@@ -334,5 +348,6 @@ feature once.
 - `update_kernel.sh`, the original script, with its tests. Use `kernel-updater` as
   `docs/migration.md` describes, and `docs/runbook.md` for routine use and recovery.
 
-[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Ochsyp/kernel-updater/releases/tag/v1.0.0
