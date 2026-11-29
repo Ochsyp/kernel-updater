@@ -95,7 +95,7 @@ Install a published release from the
 they hold. On Kali, in a new empty folder, set `v` to the release's version and run:
 
 ```bash
-v=1.0.0
+v=1.0.1
 curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/kernel-updater-$v.tar.gz"
 curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
