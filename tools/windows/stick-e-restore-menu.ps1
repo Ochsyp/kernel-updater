@@ -6,7 +6,13 @@
 # there, and with a warning. A kali.cfg the run wrote may stay beside it, which the old grub.cfg
 # does not read. Exits 1, saying why, when BOOT or the copy is not there, or the hashes differ.
 
-. (Join-Path $PSScriptRoot 'stick.ps1')
+try {
+    . (Join-Path $PSScriptRoot 'stick.ps1')
+} catch {
+    Write-Host (('Cannot read stick.ps1, which belongs beside this script: {0}. Nothing was ' +
+        'changed.') -f $_.Exception.Message.TrimEnd('.'))
+    exit 1
+}
 
 $boot = Get-Boot
 $folder = Get-CopyFolder
@@ -45,7 +51,9 @@ if ($mine.Count -gt 0) {
 if (-not (Test-Path -LiteralPath "$from\grub.cfg" -PathType Leaf)) {
     Stop-Step "$from holds no grub.cfg, so it is no copy of step A. Nothing was changed."
 }
-$to = "$($boot.Root)\multibootusb\grub"
+# By the volume path also when BOOT has a letter: a letter can pass to another stick in the
+# middle, the volume path cannot.
+$to = "$($boot.Path.TrimEnd('\'))\multibootusb\grub"
 Write-Host "This copies $from over $($boot.Name) multibootusb\grub."
 if ((Read-Host 'Type yes to go on') -ne 'yes') {
     Stop-Step 'Not copied. Nothing was changed.'
@@ -75,7 +83,7 @@ try {
         $copied++
     }
 } catch {
-    $byHand = 'copy {0} to {1} in Explorer.' -f $from, $to
+    $byHand = 'copy {0} to {1}\multibootusb\grub in Explorer.' -f $from, $boot.Root
     if (-not $boot.Letter) {
         $byHand = 'put {0} back as step E by hand in docs/migration.md does.' -f $from
     }

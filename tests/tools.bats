@@ -199,15 +199,13 @@ run_on_stick() {
 # and disks, for the question, and for a start as administrator, which no test may make. Its
 # values come from the environment. BOOT is the folder KU_STICK, reached without a drive letter:
 # on Windows through the real volume path of the drive that holds it, on Linux, where there is
-# none, through a PowerShell drive. A missing folder is a BOOT that cannot be opened.
+# none, through its own path. A missing folder is a BOOT that cannot be opened.
 boot_harness() {
     cat > "$HARNESS" << 'EOF'
-$global:KuRoot = 'V:\'
+$global:KuRoot = $env:KU_STICK + '/'
 if ($env:OS -eq 'Windows_NT') {
     $real = (Get-Volume -DriveLetter $env:KU_STICK.Substring(0, 1)).Path
     $global:KuRoot = $real + $env:KU_STICK.Substring(3) + '\'
-} elseif (Test-Path -LiteralPath $env:KU_STICK) {
-    New-PSDrive -Name V -PSProvider FileSystem -Root $env:KU_STICK -Scope Global | Out-Null
 }
 if ($env:KU_VOLUMES -match 'letter' -and (Test-Path -LiteralPath $env:KU_STICK)) {
     New-PSDrive -Name KuQ -PSProvider FileSystem -Root $env:KU_STICK -Scope Global | Out-Null
@@ -257,6 +255,7 @@ function global:Get-Disk {
         }
     }
 }
+function global:Start-Sleep { }
 function global:Start-Process { Write-Host 'START-PROCESS' }
 function global:Read-Host { param($Prompt) Write-Host "${Prompt}: $env:KU_ANSWER"; $env:KU_ANSWER }
 function global:chkdsk.exe {
@@ -423,14 +422,33 @@ make_stick() {
     [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&2; return 1; }
     [[ "$output" == "BOOT can be opened: yes"*"BOOT (no drive letter)"* ]]
     [ -f "$note" ]
-    # While the VM holds it, Windows may list it with its label, or not: no, with exit 3.
-    mv "$STICK" "$STICK.away"
-    for volumes in usb ""; do
+    # While the VM holds it, Windows may list it with its label, or not: no, with exit 3, only
+    # for the errors that say that another program holds it. Those come from a copy of the scripts.
+    TOOLS="$BATS_TEST_TMPDIR/tools"
+    cp -r "$REPO_DIR/tools/windows" "$TOOLS"
+    # shellcheck disable=SC2016 # PowerShell's variable, not the shell's
+    sed -i 's/^function Get-OpenError(.*{/&\n    if ($env:KU_OPEN) { return [int]$env:KU_OPEN }/' \
+        "$TOOLS/stick.ps1"
+    grep -q 'env:KU_OPEN' "$TOOLS/stick.ps1"
+    export KU_OPEN
+    for KU_OPEN in 5 32 33; do
+        volumes=""
+        if (( KU_OPEN == 5 )); then
+            volumes=usb
+        fi
         run_boot stick-b-check-boot "$volumes"
         [ "$status" -eq 3 ] || { printf '%s\n' "$output" >&2; return 1; }
-        [[ "$output" == "BOOT can be opened: no"* ]]
-        [[ "$output" == *"BOOT (no drive letter)"* ]]
+        [[ "$output" == "BOOT can be opened: no"*"BOOT (no drive letter)"* ]]
     done
+    # Not ready, as a BOOT taken offline, and a read error.
+    for KU_OPEN in 21 23; do
+        run_boot stick-b-check-boot usb
+        [ "$status" -eq 1 ] || { printf '%s\n' "$output" >&2; return 1; }
+        [[ "$output" == *"not because another program holds it: error $KU_OPEN."* ]]
+        [[ "$output" == *"This is no answer to step B: do not answer y in Kali."* ]]
+        [[ "$output" != *"can be opened:"* ]]
+    done
+    KU_OPEN=5
     # Never no for a stick that is pulled, another stick, or a volume Windows does not list.
     KU_PLUGGED=no run_boot stick-b-check-boot ""
     [ "$status" -eq 1 ]
@@ -444,10 +462,20 @@ make_stick() {
     run_boot stick-b-check-boot "usb usb2"
     [ "$status" -eq 1 ]
     [[ "$output" != *"can be opened:"* ]]
-    mv "$STICK.away" "$STICK"
+    unset KU_OPEN
     run_boot stick-b-check-boot ""
     [ "$status" -eq 0 ]
     [[ "$output" == "BOOT can be opened: yes"* ]]
+    # Nor for a note of the day before, or a volume that is gone, by the real look.
+    touch -d '2 days ago' "$note"
+    KU_OPEN=5 run_boot stick-b-check-boot ""
+    [ "$status" -eq 1 ]
+    touch "$note"
+    mv "$STICK" "$STICK.away"
+    run_boot stick-b-check-boot ""
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"not because another program holds it: error 3."* ]]
+    mv "$STICK.away" "$STICK"
     # A damaged note is no answer.
     printf 'x\n' > "$note"
     mv "$STICK" "$STICK.away"
@@ -477,7 +505,7 @@ make_stick() {
     [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&2; return 1; }
     # One argument, whose end is not a backslash.
     if [[ $(uname -s) == Linux ]]; then
-        [[ "$output" == *"CHKDSK <V:>"* ]]
+        [[ "$output" == *"CHKDSK <$STICK/>"* ]]
     else
         [[ "$output" == *'CHKDSK <\\?\Volume{'*'\stick>'* ]]
     fi
@@ -490,6 +518,21 @@ make_stick() {
     [ "$status" -eq 1 ]
     [[ "$output" == *"chkdsk did not report BOOT (no drive letter) clean, exit 3:"* ]]
     [[ "$output" == *"run 'chkdsk \""*"\" /f' as administrator, then step E;"* ]]
+}
+
+@test "No Windows script goes on without stick.ps1 beside it" {
+    local name
+    make_stick
+    TOOLS="$BATS_TEST_TMPDIR/tools"
+    cp -r "$REPO_DIR/tools/windows" "$TOOLS"
+    rm "$TOOLS/stick.ps1"
+    for name in "${ALL[@]}"; do
+        run_boot "$name" usb
+        [ "$status" -eq 1 ]
+        [[ "$output" == "Cannot read stick.ps1, which belongs beside this script: "* ]]
+        [[ "$output" == *"Nothing was changed."* && "$output" != *CHKDSK* ]]
+    done
+    home_untouched
 }
 
 @test "No Windows script changes a drive letter, a volume or a disk" {

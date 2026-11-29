@@ -98,7 +98,8 @@ function Find-Boot {
     }
     if ($found.Count -eq 0 -and $why) {
         $boot.Problem = ('A BOOT without a drive letter was found, but {0}, so it is not used. ' +
-            'Plug the stick in, and run this again. Nothing was changed.') -f $why
+            'Plug the stick in; if the VM runs, shut it down first; then run this again. ' +
+            'Nothing was changed.') -f $why
         return $boot
     }
     if ($found.Count -eq 0) {
@@ -126,7 +127,7 @@ function Find-Boot {
     if ($volume.Path) {
         $boot.Path = [string]$volume.Path
     }
-    if (-not $boot.Letter -and -not (Test-Open $boot.Path)) {
+    if (-not $boot.Letter -and (Get-OpenError $boot.Path) -ne 0) {
         $boot.Problem = ('{0} cannot be opened: the VM holds it while it runs, or it was taken ' +
             'offline. Shut the VM down, or plug the stick in again, and run this again. ' +
             'Nothing was changed.') -f $boot.Name
@@ -164,17 +165,24 @@ function Get-Boot {
     return $boot
 }
 
-# Return $true when Windows can open the folder PATH. A volume path needs its last backslash and
-# a literal path: without either, Test-Path says no to a volume that opens.
-function Test-Open([string]$Path) {
-    if (Test-Path -LiteralPath $Path -PathType Container -ErrorAction SilentlyContinue) {
-        return $true
-    }
+# Return 0 when Windows can open the folder PATH, such as a volume path with its last backslash, or
+# else the Windows error code that says why not: 5, 32 and 33 when another program holds it. Not by
+# Test-Path, which gives one answer for every reason, and says no to a volume path that opens when
+# it is not literal or lacks the last backslash.
+function Get-OpenError([string]$Path) {
     try {
-        Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop | Out-Null
-        return $true
+        [void][IO.Directory]::GetFileSystemEntries($Path)
+        return 0
     } catch {
-        return $false
+        $why = $_.Exception
+        while ($why.InnerException) {
+            $why = $why.InnerException
+        }
+        $code = $why.HResult -band 0xFFFF
+        if ($code -eq 0) {
+            return 0xFFFF
+        }
+        return $code
     }
 }
 

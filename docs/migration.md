@@ -303,8 +303,9 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\windows\st
   in the copy. Its last line starts with `The copy matches the stick.`
 - `stick-b-check-boot.ps1`: step B. It says whether Windows can open BOOT, and which BOOT it
   means: `BOOT can be opened: yes`, exit status 0, or `BOOT can be opened: no`, exit status 3. No
-  BOOT, or any doubt, is no answer: it says so, with exit status 1. A `no` needs an earlier `yes`
-  on the same stick, which notes BOOT's volume in `boot-volume.txt`, beside the copies.
+  BOOT, or any doubt, is no answer: it says so, with exit status 1. A `no` needs a `yes` on the
+  same stick within a day, which notes BOOT's volume in `boot-volume.txt`, beside the copies. It
+  takes about ten seconds, and means that a program holds BOOT, which must be VMware.
 - `stick-d-chkdsk.ps1`: step D, without `/f`. On success it prints a line that starts with
   `chkdsk found no problems`.
 - `stick-e-restore-menu.ps1`: E. Once you type `yes`, it copies back the newest `stick-grub-*`
@@ -329,7 +330,8 @@ Get-Volume | Where-Object FileSystemLabel -eq 'BOOT' | Get-Partition | Get-Disk
 Test-Path -LiteralPath $boot
 ```
 
-The first line must show one disk, your stick. The second must print `True`. Then make the folder for the copy. This prints the folder:
+The first line must show one disk, your stick. The second must print `True`. Then make the folder
+for the copy. This prints the folder:
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\kernel-updater\stick-grub"

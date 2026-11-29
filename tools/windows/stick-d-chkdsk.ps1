@@ -5,7 +5,13 @@
 # exits 0. Exits 1, saying why, when BOOT is not there or chkdsk reports problems.
 param([switch]$Window)
 
-. (Join-Path $PSScriptRoot 'stick.ps1')
+try {
+    . (Join-Path $PSScriptRoot 'stick.ps1')
+} catch {
+    Write-Host (('Cannot read stick.ps1, which belongs beside this script: {0}. Nothing was ' +
+        'changed.') -f $_.Exception.Message.TrimEnd('.'))
+    exit 1
+}
 $script:KuWindow = $Window.IsPresent
 
 $boot = Get-Boot

@@ -3,7 +3,13 @@
 # and the SHA-256 of grub.cfg on the stick and in the copy. Writes nothing on the stick or the
 # Desktop. Exits 1, saying why, when BOOT is not there or the copy differs.
 
-. (Join-Path $PSScriptRoot 'stick.ps1')
+try {
+    . (Join-Path $PSScriptRoot 'stick.ps1')
+} catch {
+    Write-Host (('Cannot read stick.ps1, which belongs beside this script: {0}. Nothing was ' +
+        'changed.') -f $_.Exception.Message.TrimEnd('.'))
+    exit 1
+}
 
 $boot = Get-Boot
 $source = "$($boot.Root)\multibootusb\grub"
