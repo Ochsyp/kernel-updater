@@ -919,8 +919,8 @@ _ku_deploy_resolve_fat() {
 # with KU_DK_PROBLEM set when it stays read-only, or is no longer mounted.
 ku_p1_fat_rw() {
     (( KU_DK_FAT_RW == 1 )) || return 0
-    ku_ask_person "Write the FAT partition 1 now? In Windows, Test-Path on BOOT's drive must" \
-        "print False while this VM runs"
+    ku_ask_person "Write the FAT partition 1 now? In Windows, step B (stick-b-check-boot.ps1)" \
+        "must say 'BOOT can be opened: no' while this VM runs"
     ku_fat_clean "$KU_DK_PART" || return 1
     ku_p1_remount rw || return 1
     KU_DK_FAT_RW=2

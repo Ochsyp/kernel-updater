@@ -6,9 +6,15 @@
 # there, and with a warning. A kali.cfg the run wrote may stay beside it, which the old grub.cfg
 # does not read. Exits 1, saying why, when BOOT or the copy is not there, or the hashes differ.
 
-. (Join-Path $PSScriptRoot 'stick.ps1')
+try {
+    . (Join-Path $PSScriptRoot 'stick.ps1')
+} catch {
+    Write-Host (('Cannot read stick.ps1, which belongs beside this script: {0}. Nothing was ' +
+        'changed.') -f $_.Exception.Message.TrimEnd('.'))
+    exit 1
+}
 
-$drive = Get-BootDrive
+$boot = Get-Boot
 $folder = Get-CopyFolder
 $copies = @()
 if (Test-Path -LiteralPath $folder -PathType Container) {
@@ -21,7 +27,7 @@ if ($copies.Count -eq 0) {
         'Nothing was changed.') -f $folder)
 }
 # Each copy's stick, as step A noted it beside the copy; none for a copy of an older step A.
-$id = Get-StickId $drive
+$id = $boot.Id
 $mine = @()
 $untagged = @()
 foreach ($copy in $copies) {
@@ -40,15 +46,22 @@ if ($mine.Count -gt 0) {
         'of this stick before you type yes.') -f $from)
 } else {
     Stop-Step (('Every copy in {0} is of another stick, or Windows does not say which disk BOOT ' +
-        'is on, so none is put back on BOOT ({1}). Nothing was changed.') -f $folder, $drive)
+        'is on, so none is put back on {1}. Nothing was changed.') -f $folder, $boot.Name)
 }
 if (-not (Test-Path -LiteralPath "$from\grub.cfg" -PathType Leaf)) {
     Stop-Step "$from holds no grub.cfg, so it is no copy of step A. Nothing was changed."
 }
-$to = "$drive\multibootusb\grub"
-Write-Host "This copies $from over BOOT ($drive) multibootusb\grub."
+# By the volume path also when BOOT has a letter: a letter can pass to another stick in the
+# middle, the volume path cannot.
+$to = "$($boot.Path.TrimEnd('\'))\multibootusb\grub"
+Write-Host "This copies $from over $($boot.Name) multibootusb\grub."
 if ((Read-Host 'Type yes to go on') -ne 'yes') {
     Stop-Step 'Not copied. Nothing was changed.'
+}
+# The question may wait long: a letter may name another stick by now.
+$now = Get-Boot
+if ($now.Root -ne $boot.Root -or $now.Path -ne $boot.Path -or $now.Id -ne $id) {
+    Stop-Step 'BOOT is not the one it was before the question. Nothing was changed.'
 }
 # Only what differs is written: FAT keeps no journal, so each file left alone, GRUB's modules
 # among them, is one an unplug in the middle cannot damage.
@@ -70,8 +83,12 @@ try {
         $copied++
     }
 } catch {
-    Stop-Step (("The copy failed after {0} file(s): {1}. Run this again; if it fails again, " +
-        'copy {2} to {3} in Explorer.') -f $copied, $_.Exception.Message, $from, $to)
+    $byHand = 'copy {0} to {1}\multibootusb\grub in Explorer.' -f $from, $boot.Root
+    if (-not $boot.Letter) {
+        $byHand = 'put {0} back as step E by hand in docs/migration.md does.' -f $from
+    }
+    Stop-Step ('The copy failed after {0} file(s): {1}. Run this again; if it fails again, {2}' -f
+        $copied, $_.Exception.Message, $byHand)
 }
 Write-Host "Copied $copied changed file(s); every other file on the stick was the same already."
 $savedSum = Get-Sha256 "$from\grub.cfg"

@@ -9,6 +9,8 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ### Added
 
+- Windows step B is a script too, `stick-b-check-boot.ps1`: it says whether Windows can open BOOT,
+  with exit status 0 for yes, 3 for no and 1 for no answer, such as no BOOT found.
 - Tests that the dry runs of `migrate`'s system and finalize stages, and of `all` once detect is
   done, change nothing, the stick included; and that `cleanup` moves no tree into a quarantine,
   and deletes nothing there, while others own or can enter it or change the folder that holds
@@ -17,6 +19,12 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ### Changed
 
+- The Windows steps A, D and E find a BOOT without a drive letter too, through its volume path, and
+  none assigns or removes a letter. When no BOOT is found, they say what was looked for. A second
+  USB volume labelled BOOT is refused also when it has no letter; it was ignored before. Step E
+  stops when BOOT is another stick once `yes` was typed.
+- `migrate --write-fat` asks whether Windows step B says `BOOT can be opened: no`, where it asked
+  for a `Test-Path` on BOOT's drive. The guide's lines by hand work without a drive letter too.
 - Without any change to what the tool does: `migrate` lists a backup's names once, without the
   dead name `deploy`, and `ku_run`'s comment says that its dry-run branch is a safety net.
 
