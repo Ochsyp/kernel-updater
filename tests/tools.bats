@@ -479,6 +479,11 @@ make_stick() {
     [ "$status" -eq 1 ]
     [[ "$output" == *"not because another program holds it: error 3."* ]]
     mv "$STICK.away" "$STICK"
+    # A stick.ps1 that is not this script's own, without the function that looks, is no answer.
+    sed -i 's/^function Get-OpenError(/function Get-OtherError(/' "$TOOLS/stick.ps1"
+    run_boot stick-b-check-boot ""
+    [ "$status" -eq 1 ]
+    [[ "$output" != *"can be opened:"* ]]
     # A damaged note is no answer.
     printf 'x\n' > "$note"
     mv "$STICK" "$STICK.away"

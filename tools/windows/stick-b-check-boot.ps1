@@ -106,6 +106,10 @@ if ($other.Count -gt 0) {
     Stop-NoAnswer (('Windows cannot open BOOT, but not because another program holds it: error ' +
         '{0}.') -f $other[0])
 }
+# As from a stick.ps1 of another version beside this script.
+if ($codes.Count -ne 5) {
+    Stop-NoAnswer 'BOOT could not be looked at: take all scripts from one release.'
+}
 Write-Host 'BOOT can be opened: no'
 Write-Host ("It is $($noted.Name) of the last yes. Its stick is plugged in, and a program " +
     'holds BOOT.')
