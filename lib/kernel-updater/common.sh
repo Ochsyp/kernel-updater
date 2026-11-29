@@ -101,7 +101,8 @@ ku_join() {
 # =======================================================
 
 # Run a command, or with --dry-run only print it on stderr, each argument shell-quoted.
-# Returns the command's status; a dry run returns 0.
+# Returns the command's status; a dry run returns 0. Its callers all come after their own
+# return for a dry run, so this branch is only a safety net.
 ku_run() {
     local quoted
     printf -v quoted ' %q' "$@"

@@ -1449,6 +1449,32 @@ EOF
     [ "$(backups)" = "$(printf '%s\n' 20261112T090001Z.rolled-back 20261112T095959Z.failed)" ]
 }
 
+@test "A backup from before 1.0.0 that holds a deploy file still rolls back" {
+    system_done
+    legacy_kernel
+    run_ku migrate --stage menu --yes
+    [ "$status" -eq 0 ]
+    # Stage runs wrote this file, which the MANIFEST listed after stage, until it had no reader.
+    local dir="$ROOT$BACKUPS/20261112T090001Z" hash
+    printf 'direct\n' > "$dir/deploy"
+    hash=$(sha256sum < "$dir/deploy")
+    sed -i "1a ${hash:0:64}  deploy" "$dir/MANIFEST"
+    [ "$(cut -c 67- "$dir/MANIFEST" | head -n 2)" = $'stage\ndeploy' ]
+    (cd "$dir" && sha256sum -c --quiet MANIFEST)
+    # And one of a later run that was cut short before it wrote its MANIFEST.
+    mkdir "$ROOT$BACKUPS/20261112T095959Z"
+    printf 'menu\n' > "$ROOT$BACKUPS/20261112T095959Z/stage"
+    printf 'direct\n' > "$ROOT$BACKUPS/20261112T095959Z/deploy"
+    run_ku migrate --rollback --yes
+    [ "$status" -eq 0 ]
+    [[ "$stderr" == *"warning: the backup 20261112T095959Z has no MANIFEST, as its stage run"* ]]
+    cmp "$BATS_TEST_TMPDIR/grub.before" "$GRUB/grub.cfg"
+    [ "$(< "$dir.rolled-back/deploy")" = direct ]
+    [ "$(< "$ROOT$BACKUPS/20261112T095959Z.failed/deploy")" = direct ]
+    [ ! -e "$ROOT$BACKUPS/20261112T095959Z" ]
+    private_output
+}
+
 @test "migrate runs detect, system and menu in turn, and a dry run stops after detect" {
     run_ku migrate --dry-run
     [ "$status" -eq 0 ]

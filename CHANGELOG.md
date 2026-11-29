@@ -15,6 +15,11 @@ Each version is the GitHub release `vX.Y.Z`.
   it. The tests read nothing from the terminal or pipe bats was started from, so a stub without
   a body no longer waits there for ever.
 
+### Changed
+
+- Without any change to what the tool does: `migrate` lists a backup's names once, without the
+  dead name `deploy`, and `ku_run`'s comment says that its dry-run branch is a safety net.
+
 ### Fixed
 
 - The postinst hook, `check`'s `initrd` item and `migrate`'s system stage want key files in the

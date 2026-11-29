@@ -22,6 +22,10 @@ KU_MG_LEGACY=" (legacy entries)"
 # The files on partition 1 the stages read and write.
 KU_MG_GRUB=multibootusb/grub/grub.cfg KU_MG_KALI=multibootusb/grub/kali.cfg
 
+# The files a stage may put in its backup directory, in the order its MANIFEST lists them.
+KU_MG_BACKUP_NAMES=(stage written kernel-img.conf kernel-img.conf.absent root-links.list
+    grub.cfg kali.cfg kali.cfg.absent)
+
 # The keys detect fills, in the order it appends them; grub_floor may follow.
 KU_MG_KEYS=(boot_fs_uuid boot_luks_uuid disk_ptuuid p1_fs_uuid root_device)
 
@@ -2657,8 +2661,7 @@ _ku_mg_backup_drop() {
         KU_MG_BACKUP=""
         return 0
     fi
-    for name in MANIFEST MANIFEST.new stage deploy written kernel-img.conf \
-        kernel-img.conf.absent root-links.list grub.cfg kali.cfg kali.cfg.absent; do
+    for name in MANIFEST MANIFEST.new "${KU_MG_BACKUP_NAMES[@]}"; do
         rm -f -- "$KU_MG_BACKUP/$name" || :
     done
     if ! rmdir -- "$KU_MG_BACKUP" 2> /dev/null &&
@@ -2707,8 +2710,7 @@ _ku_mg_deploy_files() {
 # changed beside an empty backup. From then on the backup stays, whatever happens.
 _ku_mg_manifest() {
     local name hash sums=""
-    for name in stage deploy written kernel-img.conf kernel-img.conf.absent root-links.list \
-        grub.cfg kali.cfg kali.cfg.absent; do
+    for name in "${KU_MG_BACKUP_NAMES[@]}"; do
         [[ -f $KU_MG_BACKUP/$name ]] || continue
         hash=$(ku_sha256 "$KU_MG_BACKUP/$name") || _ku_mg_backup_fail
         sums+="$hash  $name"$'\n'
