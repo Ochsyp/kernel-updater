@@ -360,6 +360,9 @@ make_stick() {
     cmp "$BATS_TEST_TMPDIR/old.cfg" "$copy/grub.cfg"
     cmp "$STICK/multibootusb/grub/i386-pc/linux.mod" "$copy/i386-pc/linux.mod"
     # E right after A writes nothing.
+    # A names a copy after the second and refuses one that exists, so the first one becomes older.
+    mv "$copy" "$copies/stick-grub-20000101-000000"
+    mv "$copy.stick" "$copies/stick-grub-20000101-000000.stick"
     run_boot stick-a-copy-menu "letter sata"
     [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&2; return 1; }
     [[ "$output" == *"Copied BOOT (KuQ:) multibootusb\\grub to: "* ]]
