@@ -252,14 +252,15 @@ Do not take BOOT offline in Windows yourself, as with `mountvol X: /p`. VMware c
 it, and Windows refuses the VM's writes to it ("The device is not ready").
 
 Do steps A to D for each run that writes: the menu stage, finalize, and a rollback should you
-need one. `X:` stands for the drive letter Windows gives BOOT.
+need one. BOOT may have a drive letter in Windows or not.
 
-`tools/windows` holds steps A, D and E as scripts. They find BOOT by its label, so you need not
-know its letter. Each script refuses with a plain sentence, and changes nothing, when BOOT:
+`tools/windows` holds steps A, B, D and E as scripts. They find BOOT by its label and, when it has
+no letter, reach it through its volume path. None assigns or removes a letter. Each script refuses
+with a plain sentence, and changes nothing, when BOOT:
 
 - is not there;
 - is there twice;
-- is not on USB;
+- is not on USB, or has no letter and is on the disk Windows runs from;
 - is not FAT;
 - holds no `multibootusb\grub\grub.cfg`.
 
@@ -300,6 +301,10 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\windows\st
   copies to the Desktop. Beside the copy, in a `.stick` file of the same name, it notes which
   stick the copy is of. It prints the copy's path, and the SHA-256 of `grub.cfg` on the stick and
   in the copy. Its last line starts with `The copy matches the stick.`
+- `stick-b-check-boot.ps1`: step B. It says whether Windows can open BOOT, and which BOOT it
+  means: `BOOT can be opened: yes`, exit status 0, or `BOOT can be opened: no`, exit status 3. No
+  BOOT, or any doubt, is no answer: it says so, with exit status 1. A `no` needs an earlier `yes`
+  on the same stick, which notes BOOT's volume in `boot-volume.txt`, beside the copies.
 - `stick-d-chkdsk.ps1`: step D, without `/f`. On success it prints a line that starts with
   `chkdsk found no problems`.
 - `stick-e-restore-menu.ps1`: E. Once you type `yes`, it copies back the newest `stick-grub-*`
@@ -310,7 +315,21 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\windows\st
 
 A. In Windows, before you start the VM, keep a copy of the menu, never on the Desktop.
 
-In PowerShell, first make the folder for it. This prints the folder:
+By hand, in PowerShell, take BOOT's path first, and keep this window open for step B:
+
+```powershell
+$boot = @(Get-Volume | Where-Object FileSystemLabel -eq 'BOOT').Path; $boot
+```
+
+It worked when it prints one line. When it prints none or more than one, stop. Then see that it is
+on the stick:
+
+```powershell
+Get-Volume | Where-Object FileSystemLabel -eq 'BOOT' | Get-Partition | Get-Disk
+Test-Path -LiteralPath $boot
+```
+
+The first line must show one disk, your stick. The second must print `True`. Then make the folder for the copy. This prints the folder:
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\kernel-updater\stick-grub"
@@ -319,12 +338,16 @@ New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\kernel-updater\stick-grub
 Then copy the menu into it. This prints nothing:
 
 ```powershell
-Copy-Item -Recurse X:\multibootusb\grub `
+Copy-Item -Recurse -LiteralPath "${boot}multibootusb\grub" -Destination `
     "$env:LOCALAPPDATA\kernel-updater\stick-grub\stick-grub-$(Get-Date -f yyyyMMdd-HHmmss)"
 ```
 
-It worked when `Get-FileHash X:\multibootusb\grub\grub.cfg` prints the same hash as the command
-below. That command takes the newest copy (a copy keeps the stick file's time, not today's):
+It worked when the two commands below print the same hash. The second one takes the newest copy
+(a copy keeps the stick file's time, not today's):
+
+```powershell
+Get-FileHash -LiteralPath "${boot}multibootusb\grub\grub.cfg"
+```
 
 ```powershell
 Get-ChildItem "$env:LOCALAPPDATA\kernel-updater\stick-grub\stick-grub-*\grub.cfg" |
@@ -333,16 +356,27 @@ Get-ChildItem "$env:LOCALAPPDATA\kernel-updater\stick-grub\stick-grub-*\grub.cfg
 
 Then close every Explorer window and program that uses BOOT.
 
-B. Start the VM through the launcher. Then, in Windows, check that VMware holds BOOT:
+B. Check that VMware holds BOOT while the VM runs. Before the VM starts, in Windows:
 
 ```powershell
-Test-Path X:\
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\windows\stick-b-check-boot.ps1
 ```
 
-It worked when it prints `False`. Explorer then cannot open BOOT either.
+It must say `BOOT can be opened: yes`. Then start the VM through the launcher, and run the same
+line again. It worked when it says `BOOT can be opened: no`. Explorer then cannot open BOOT either.
 
-When it prints `True`, Windows still has BOOT. Shut the VM down, and close what uses BOOT. If
-BOOT stays, plug the stick in again. Then start the VM again.
+By hand, in the window of step A, whose `$boot` gave `True` before the VM started:
+
+```powershell
+Test-Path -LiteralPath $boot
+```
+
+It worked when it prints `False`. Type the line as it is: without `-LiteralPath`, or on a path
+without its last backslash, it can print `False` for a BOOT that Windows still has.
+
+When the script gives no answer, go on only with the line by hand. When it says `yes`, or the line
+prints `True`, Windows still has BOOT. Shut the VM down, and close what uses BOOT. If BOOT stays,
+plug the stick in again. Then start the VM again.
 
 VMware's own log says the same at each start. The log is `vmware.log`, beside the VM's `.vmx`.
 It shows `Successfully locked volume` for each volume VMware took from Windows.
@@ -366,8 +400,9 @@ sudo /usr/local/bin/kernel-updater migrate --stage menu --write-fat
 ```
 
 Answer `y` to the plan's question. Then answer `y` to `Write the FAT partition 1 now? In Windows,
-Test-Path on BOOT's drive must print False while this VM runs`, which `--yes` does not answer.
-Give that second answer only once step B printed `False`.
+step B (stick-b-check-boot.ps1) must say 'BOOT can be opened: no' while this VM runs`, which
+`--yes` does not answer. Give that second answer only once step B said `no`, or by hand printed
+`False`.
 
 It worked when it prints `info: wrote multibootusb/grub/kali.cfg` and
 `info: wrote multibootusb/grub/grub.cfg; the old one is kept as ...`, and exits 0, as `echo $?`
@@ -380,11 +415,12 @@ Every command here names `/usr/local/bin/kernel-updater` in full, as the tool's 
 does. sudo's `secure_path` may lack `/usr/local/bin`, and then a bare `sudo kernel-updater`
 answers `command not found`.
 
-D. Shut the VM down. BOOT comes back in Windows once VMware lets go of it. Then, in PowerShell
-as administrator:
+D. Shut the VM down. BOOT comes back in Windows once VMware lets go of it. Then run the script, or
+by hand, in PowerShell as administrator:
 
 ```powershell
-chkdsk X:
+$boot = @(Get-Volume | Where-Object FileSystemLabel -eq 'BOOT').Path; $boot
+chkdsk ($boot.TrimEnd('\'))
 ```
 
 It worked when it reports that Windows found no problems. Then boot the new entries, step 9.
@@ -396,23 +432,25 @@ What can still go wrong, and how to get the old menu back:
   Choose Cancel, which powers the VM off. When Windows refused every write, as then, nothing
   reached BOOT. Check that with steps A and D: the same SHA-256 and file count as before, and no
   problems. Then start again from A.
-- `chkdsk X:` reports errors, as when Windows still used BOOT. Run `chkdsk X: /f`, then E.
+- chkdsk reports errors, as when Windows still used BOOT. In the window of step D, run
+  `chkdsk ($boot.TrimEnd('\')) /f`, then E.
 - The stick stops at a GRUB prompt or shows a menu error, as after a power loss in the few
   milliseconds between the two renames of `grub.cfg`. Run E from Windows.
 - The new entries do not boot. Choose "... (legacy entries)", which stay until finalize. Then
   run `sudo /usr/local/bin/kernel-updater migrate --rollback --write-fat` with steps A to D.
-- E. Put back the menu you kept in step A. In PowerShell, run this, with the name of that copy
-  in place of `stick-grub-<stamp>`:
+- E. Put back the menu you kept in step A. In PowerShell, take BOOT's path as in step A, then run
+  this, with the name of that copy in place of `stick-grub-<stamp>`:
 
   ```powershell
   Copy-Item "$env:LOCALAPPDATA\kernel-updater\stick-grub\stick-grub-<stamp>\*" `
-      X:\multibootusb\grub\ -Recurse -Force
+      -Destination "${boot}multibootusb\grub\" -Recurse -Force
   ```
 
   It prints nothing. It worked when the stick boots its old menu, and
-  `Get-FileHash X:\multibootusb\grub\grub.cfg` prints the same hash as this:
+  these two print the same hash:
 
   ```powershell
+  Get-FileHash -LiteralPath "${boot}multibootusb\grub\grub.cfg"
   Get-FileHash "$env:LOCALAPPDATA\kernel-updater\stick-grub\stick-grub-<stamp>\grub.cfg"
   ```
 

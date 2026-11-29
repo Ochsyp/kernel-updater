@@ -152,7 +152,7 @@ p1_file() {
     printf 'y\n' > "$BATS_TEST_TMPDIR/tty"
     run_ku migrate --stage menu --yes --write-fat
     [ "$status" -eq 0 ] || { printf '%s\n' "$stderr" >&2; return 1; }
-    [[ "$stderr" == *"Write the FAT partition 1 now? In Windows, Test-Path on BOOT's drive"* ]]
+    [[ "$stderr" == *"Write the FAT partition 1 now? In Windows, step B (stick-b-check"* ]]
     [[ "$stderr" == *"info: --write-fat: VMware, the stick's menu booted the running kernel"* ]]
     [[ "$stderr" == *"info: wrote multibootusb/grub/kali.cfg"* ]]
     [[ "$stderr" == *"info: wrote multibootusb/grub/grub.cfg; the old one is kept as"* ]]

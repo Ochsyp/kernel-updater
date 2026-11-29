@@ -18,8 +18,8 @@ ARGS="root=/dev/mapper/kali--vg-root ro quiet"
 OLD=$'menuentry "Kali" {\r\n\tlinux /vmlinuz '"$ARGS"$'\r\n\tinitrd /initrd.img\r\n}\r\n'
 NEW=$'menuentry "Kali" {\r\n\tconfigfile /multibootusb/grub/kali.cfg\r\n}\r\n'
 # The question before a FAT write, which --yes does not answer.
-QUESTION="Write the FAT partition 1 now? In Windows, Test-Path on BOOT's drive must print False"
-QUESTION+=" while this VM runs [y/N]"
+QUESTION="Write the FAT partition 1 now? In Windows, step B (stick-b-check-boot.ps1) must say"
+QUESTION+=" 'BOOT can be opened: no' while this VM runs [y/N]"
 GATE="refusing to write the FAT partition 1:"
 
 setup_file() {
