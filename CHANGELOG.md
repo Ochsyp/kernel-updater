@@ -7,6 +7,11 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+
+- The privacy check lets through one ISO 9660 date in the old versions of a lint test. Its fields
+  have the shape of a hardware address, which made the weekly scan of the whole history fail.
+
 ## [1.0.1] - 2026-11-29
 
 Fixes and one Windows script for 1.0.0. Install it over 1.0.0 the same way; nothing is to be
