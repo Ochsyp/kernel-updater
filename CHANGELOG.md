@@ -11,6 +11,7 @@ Each version is the GitHub release `vX.Y.Z`.
 
 - The privacy check lets through one ISO 9660 date in the old versions of a lint test. Its fields
   have the shape of a hardware address, which made the weekly scan of the whole history fail.
+- CONTRIBUTING.md, Test data, names that one exemption.
 
 ## [1.0.1] - 2026-11-29
 
