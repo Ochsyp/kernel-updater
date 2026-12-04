@@ -87,22 +87,25 @@ The tests use [bats-core](https://github.com/bats-core/bats-core) 1.13.0 or late
 commands. Run them from the repository root, in Git Bash or on Linux. Before a pull request:
 
 - `bats tests/` runs the suites that need no root and no Kali. Where a tool is missing, as
-  `grub-script-check`, `flock`, `mawk` or `pwsh` on Windows, its tests skip locally.
+  `grub-script-check`, `flock`, `mawk` or `pwsh` on Windows, its tests skip locally; in CI none may
+  skip.
 - ShellCheck reports nothing for any shell file: `tests/static.bats` runs it with `-x`, and skips
   while `shellcheck` is not on PATH.
-- `sh .githooks/privacy-scan --tracked`, the repository standard's scan, passes, with the `base` and
-  `disk` packs the config selects; `tests/repo.bats` runs it too. The `base` pack lets GitHub's
-  no-reply e-mail addresses through, and the `disk` pack refuses disk, partition and filesystem
-  identifiers outside the synthetic range of [Test data](#test-data).
+- `sh .githooks/privacy-scan --tracked`, the repository standard's scan that the hooks and CI run,
+  passes, with the `base` and `disk` packs the config selects; `tests/repo.bats` runs it too. It
+  also refuses any term in a denylist, such as the untracked `.git/info/privacy-denylist`. The
+  `base` pack lets GitHub's no-reply e-mail addresses through, and the `disk` pack refuses disk,
+  partition and filesystem identifiers outside the synthetic range of [Test data](#test-data).
 - `bats .github/standard/tests/` runs the standard's own suites, one file at a time in Git Bash
   on Windows.
 
 CI's `ci` workflow, the repository standard's, runs on every pull request, every push to `main`
-and once a week, with the standard's pinned bats and ShellCheck. It adds two stages of this
-repository's own:
-- `ci/test` runs `bats tests/` with `grub-script-check`, `mawk` and `gawk` installed;
+and once a week. It adds two stages of this repository's own:
+- `ci/test` runs `bats tests/` with the standard's pinned bats and ShellCheck, and with
+  `grub-common` (for `grub-script-check`), `mawk` and `gawk` installed;
 - `ci/system` runs the container suite in `tests/container` on a Kali rolling image built from
-  `ci/kali`, and `tests/ntfs` and `tests/fat` as root on a synthetic stick in a loop file.
+  `ci/kali`, and, with the pinned bats, `tests/ntfs` and `tests/fat` as root on a synthetic stick in
+  a loop file.
 
 Both fail on any failed or skipped test. Neither can prove a boot of a real stick: after a
 change to the menu or the hooks, boot the stick's Kali natively and in the VM.
@@ -233,8 +236,7 @@ change to the menu or the hooks, boot the stick's Kali natively and in the VM.
 - `tests/tools.bats` runs the Windows scripts in `tools/windows`, the steps around
   `migrate --write-fat` that docs/migration.md lists, under `pwsh` with a stub `Get-Volume`:
   each refuses, changing nothing, when BOOT is not there, is there twice, is not FAT or holds
-  no MultiBootUSB menu, works on a BOOT without a drive letter, and touches no letter. It skips
-  without `pwsh`.
+  no MultiBootUSB menu, works on a BOOT without a drive letter, and touches no letter.
 - `tests/fat` holds the same kind of tests for a FAT partition 1, as MultiBootUSB makes it:
   partition 1 made FAT32 with `mkfs.vfat` and the serial `5CA1-AB1E`, and `syslinux` installed
   in `multibootusb`, which writes its boot sector. On it they find partition 1 from `/boot` and

@@ -27,10 +27,9 @@ Debian's own tooling can keep the menu stable. With `link_in_boot = yes` in
 - `vmlinuz` and `initrd.img` point at the newest kernel.
 - `vmlinuz.old` and `initrd.img.old` point at the previous one.
 
-`migrate` moves the Kali entries into a file of their own that boots those links: `/vmlinuz` and
-`/initrd.img`, and `/vmlinuz.old` and `/initrd.img.old` for the previous kernel. It changes the
-stick's menu once: through a safe writer that keeps backups, or by exporting the files for Windows
-to copy.
+`migrate` moves the Kali entries into a file of their own that boots those links, `/vmlinuz`,
+`/initrd.img`, `/vmlinuz.old` and `/initrd.img.old`. It changes the stick's menu once: through a
+safe writer that keeps backups, or by exporting the files for Windows to copy.
 
 From then on apt does the kernel housekeeping. A kernel install or removal changes nothing on the
 stick's partition 1.
@@ -42,8 +41,7 @@ The rest of the tool:
 - `check` reports the state of the system and the stick. Its tripwire compares the stick's
   boot code with the baseline that `baseline` records.
 - `lint` finds errors in GRUB configs that GRUB reports only at boot.
-- `cleanup` purges the old kernels apt's autoremove names and the config files removed kernels
-  left. It removes or quarantines the module trees no package owns. See [cleanup](#cleanup).
+- `cleanup` purges what old kernels leave behind; see [cleanup](#cleanup).
 
 Three commands change the system: `baseline`, `migrate` and `cleanup`. Each of them:
 
@@ -155,9 +153,9 @@ kernel-updater [OPTIONS] COMMAND [ARGS]
 |---|---|
 | `check` | Reports, as root and changing nothing, whether the system and the stick keep the Kali entries bootable. See [check](#check) |
 | `baseline` | Records the SHA-256 of the stick's boot code. See [baseline](#baseline) |
-| `migrate` | Moves, once, the Kali entries onto the links linux-base keeps in `/boot`, in stages that each back up what they change and that `--rollback` undoes. See [migrate](#migrate) |
-| `cleanup` | Purges what old kernels leave behind, as root and after one question. It never purges the running kernel or one the links in `/boot` point at. See [cleanup](#cleanup) |
-| `lint FILE...` | Checks GRUB configs for errors GRUB reports only at boot. It finds syntax errors, unknown commands and modules, malformed or misused LUKS and filesystem UUIDs, and kernel parameters that do nothing. It also finds drives named as `(hdN,...)`, and encrypted entries between MultiBootUSB's `#start` and `#end` markers. Findings name the kind of identifier, never its value |
+| `migrate` | Moves, once and as root, the Kali entries onto the links linux-base keeps in `/boot`, in stages that each back up what they change and that `--rollback` undoes. See [migrate](#migrate) and [docs/migration.md](docs/migration.md) |
+| `cleanup` | Purges what old kernels leave behind, as root and after one question. It never purges the running kernel or one the links in `/boot` point at. It removes or quarantines the module trees no package owns, and deletes quarantined trees once they expire. See [cleanup](#cleanup) and [docs/runbook.md](docs/runbook.md) |
+| `lint FILE...` | Checks GRUB configs for errors GRUB reports only at boot. It finds syntax errors, unknown commands and modules, malformed or misused LUKS and filesystem UUIDs, and kernel parameters that do nothing. It also finds drives named as `(hdN,...)`, and encrypted entries between MultiBootUSB's `#start` and `#end` markers. Findings name the kind of identifier |
 | `hook NAME ARGS...` | Runs a hook. It is for the files `install.sh` puts in `/etc/kernel` and `/etc/apt`, not for use by hand. See [Hooks](#hooks) |
 | `help`, `version` | Print the usage or the version |
 
@@ -176,10 +174,10 @@ Global options go before the command: `-c`/`--config FILE`, `-n`/`--dry-run`, `-
 `-v`/`--verbose`, `-q`/`--quiet`, `--porcelain`, `-h`/`--help` and `-V`/`--version`. `--yes`
 answers every question except the one `migrate --write-fat` asks.
 
-Results go to stdout and messages to stderr. A message may say what to run next. It then names
-the tool with `sudo` and the path it was started from, as
-`sudo /usr/local/bin/kernel-updater check`. The reason: sudo's `secure_path` may lack
-`/usr/local/bin`.
+Results go to stdout and messages to stderr. Neither names the value of an identifier: no disk
+identifier, device name or key file. A message may say what to run next. It then names the tool with
+`sudo` and the path it was started from, as `sudo /usr/local/bin/kernel-updater check`. The reason:
+sudo's `secure_path` may lack `/usr/local/bin`.
 
 | Exit code | Meaning |
 |---|---|
@@ -247,9 +245,9 @@ Another partition 1 is never read. `--no-partition` skips all seven and leaves p
 | `boot-menu` | Which menu booted the running kernel, and which hypervisor runs this system, as `systemd-detect-virt` names it (`none` on bare metal). It counts the `linux` lines that end with the kernel's command line, as GRUB passed it without `BOOT_IMAGE=`. It counts them in the stick's `grub.cfg` and `kali.cfg` and in this system's `/boot/grub/grub.cfg`, whatever blanks and line endings they have. Only reports, so it is `ok`. Skips when `/proc/cmdline` holds nothing beside `BOOT_IMAGE=`, or when a file of the stick's menu cannot be read or is a symlink. `migrate --write-fat` writes a FAT partition 1 only when this item says that the stick's menu booted it |
 
 Results go to stdout as aligned `STATUS ITEM DETAIL` lines, or with `--porcelain` as
-`ITEM<TAB>STATUS<TAB>DETAIL`. A summary goes to stderr. Details name kinds and counts, never a disk
-identifier, device name or key file. `check` exits 2 when an item fails or, with `--strict`, warns,
-and 0 otherwise. It exits 64 on a usage error and 78 on a bad configuration.
+`ITEM<TAB>STATUS<TAB>DETAIL`. A summary goes to stderr. Details name kinds and counts. `check` exits
+0 when no item fails, and with `--strict` none warns; 2 when one fails or, with `--strict`, warns;
+64 on a usage error, 77 when not run as root and 78 on a bad configuration.
 
 ### baseline
 
@@ -305,6 +303,7 @@ A partition 1 that mismatches is not read at all. `--porcelain` prints the lines
 kernel-updater migrate [--stage STAGE] [--deploy MODE] [--output-dir DIR] [--write-fat] [-n] [-y]
 kernel-updater migrate --rollback [STAMP] [--write-fat] [-n] [-y]
 ```
+
 `migrate` makes the one-time switch to the link-based menu that [How it works](#how-it-works)
 describes. [docs/migration.md](docs/migration.md) walks through it, with the tests to make between
 the stages.
@@ -319,9 +318,8 @@ A stage whose predecessor is not done exits 3, naming the stage to run first. `d
 `all`, which runs it, take no `-c` (64). The reason: `detect` writes `/etc/kernel-updater.conf`,
 which the hooks read.
 
-Messages name kinds and counts, never an identifier. The root device shows as
-`root=<root_device>`. A kernel parameter that may name a device, a UUID, a label or a key file
-shows as `NAME=<value>`.
+Messages name kinds and counts. The root device shows as `root=<root_device>`. A kernel parameter
+that may name a device, a UUID, a label or a key file shows as `NAME=<value>`.
 
 | Stage | Does |
 |---|---|
@@ -501,14 +499,14 @@ It runs as root (77) under the tool's lock (75), a dry run too. It first checks 
   Any other tree is removed with `rmdir` when it is empty, and otherwise moved into the quarantine.
   The tree of a release this run purges packages of waits for the next run. Right before it removes
   or moves a tree, cleanup checks the locks and each reason again. When one holds by then, it leaves
-  the tree, with a warning.
+  the tree, with a warning, and the run exits 0.
 - **The quarantine.** A tree moves to `/var/lib/kernel-updater/quarantine/RELEASE.STAMP/tree` in one
   rename with `mv --no-copy -T`. `STAMP` is the UTC time as `YYYYmmddTHHMMSSZ`. Beside the tree lies
   an `origin` file, written first. It names the path the tree came from, the release, the stamp, why
   it moved, the SHA-256 of dpkg's status file and the tool's version. The quarantine and each entry
-  are directories of root's with mode 0700. When a symlink leads to the quarantine, or it is no
-  directory of root's with mode 0700, every tree is only listed and the whole quarantine is skipped
-  (`skip`, "expire nothing").
+  are directories of root's with mode 0700. When a symlink leads to the quarantine, or it is not
+  such a directory, every tree is only listed and the whole quarantine is skipped (`skip`, "expire
+  nothing").
 
   A tree is also only listed, so that no tree is ever copied, when any of these holds:
   - it lies on another filesystem than the quarantine;
@@ -547,9 +545,9 @@ It runs as root (77) under the tool's lock (75), a dry run too. It first checks 
   short leaves stdout empty.
 
 A step that stops partway exits 4 and says what is done and what is left. A re-check that keeps a
-planned tree or entry only warns, and the run exits 0. `sync` runs before the last line, which says
-what the run did. It also runs on any other exit once the run began to change the system. Messages
-and records name packages, releases and paths, never a disk identifier.
+planned quarantine entry only warns too, and the run exits 0. `sync` runs before the last line,
+which says what the run did. It also runs on any other exit once the run began to change the system.
+Messages and records name packages, releases and paths.
 
 ### Partition 1
 
@@ -566,7 +564,7 @@ safely. Only `migrate` writes it.
 - **Telling it apart.** The disk's PTUUID must be `disk_ptuuid`. Partition 1 must be FAT
   (`vfat`) or NTFS with the serial `p1_fs_uuid`. A VM that has the whole stick attached, as
   through a raw-disk VMDK, shows the same identifiers. So both checks hold natively and in such
-  a VM. Messages say which part differs, never a value.
+  a VM. Messages say which part differs.
 - **Reaching it.** A reader only hashes and lints what it reads. Readers follow no symlink on
   partition 1, which Windows or a user who owns a mount of it could have made. A file that is or
   passes one counts as missing to the tripwire and as differing to the `deployed` item. Its GRUB
@@ -603,7 +601,7 @@ safely. Only `migrate` writes it.
   The writer below then syncs the filesystem after each step: the backup, the temporary file,
   the move aside, the rename and the removal of the old file. It reads each file back through a
   new read-only mount, so that the read comes from the stick and not from what `vfat` kept.
-  Then it mounts the volume read-write again.
+  Then it mounts the volume read-write again. A read-back that differs puts the old file back.
   A power loss between the move aside and the rename leaves no `grub.cfg`. That gap lasts a few
   milliseconds. A power loss at every other moment leaves the old or the new one. It also
   leaves a volume that `chkdsk` finds in order, but for the dirty mark and the count of free
@@ -666,8 +664,8 @@ safely. Only `migrate` writes it.
     back as it exits.
   - A run cut short later, before the read-back ended, leaves the new file in place. It says
     that the old one waits beside it under its aside name.
-  - When moving it back fails, the message names the backup to copy by hand, and the old file
-    waits beside it in the same way.
+  - When moving it back fails, the message names the backup to copy by hand. The old file waits
+    beside it under its aside name.
 
   Given several files, it runs the checks of every file before it writes the first. So a check that
   fails, with 75 or 3 as above, stops it before anything is written. A backup name taken within the
@@ -724,10 +722,9 @@ Then run apt again, or `dpkg --configure -a` for a half-configured kernel. When 
 fails the check with the links in `/boot`, `/boot/vmlinuz` and `/boot/initrd.img` already point
 at it. Until it passes, boot the previous kernel, which the `.old` links point at. Fix the
 cause, rebuild its initrd with `update-initramfs -u -k VERSION`, then run
-`dpkg --configure -a`. The messages name kinds, never a disk identifier or key file. To get past
+`dpkg --configure -a`. To get past
 the hooks on purpose, comment out `boot_fs_uuid`, which disarms them, or run
-`install.sh --uninstall`. The hooks take no lock and need no terminal. `kernel-updater hook`
-runs them for the installed files.
+`install.sh --uninstall`. The hooks take no lock and need no terminal.
 
 ### Configuration
 
@@ -744,7 +741,7 @@ by root and not writable by group or others. `examples/kernel-updater.conf` list
 | `verify_action` | What the postinst hook does with a new kernel that may not boot: `fail` (the default) stops its configure, `warn` only warns |
 | `disk_ptuuid` | The stick's disk, as the PTUUID `lsblk -o NAME,LABEL,PTUUID,UUID` prints for it. That is 8 hex digits, the disk signature of an MBR disk, or a UUID for a GPT disk. It is kept lower case. With `p1_fs_uuid` it tells the stick apart: `check` fails and `baseline` refuses on another disk |
 | `p1_fs_uuid` | The serial of the stick's partition 1, labelled BOOT, as the same command prints its UUID. For FAT that is two groups of 4 hex digits, such as `5CA1-AB1E`; for NTFS it is 16 hex digits. It is kept upper case |
-| `deploy` | How the files `migrate` writes reach partition 1. `auto` (the default) writes through a mount of partition 1 natively, and exports in a VM. `direct` writes through a mount of partition 1 too, and in a VM it exports all the same. `export` leaves them in `output_dir` for Windows to copy. `path` writes through `p1_path`, in a VM too, where the host then writes. See [Partition 1](#partition-1) |
+| `deploy` | How the files `migrate` writes reach partition 1. `auto` (the default) writes through a mount of partition 1 natively, and exports in a VM. `direct` writes through a mount of partition 1 too, and in a VM it exports all the same. In a VM, only `--write-fat` has `auto` or `direct` write a FAT partition 1. `export` leaves them in `output_dir` for Windows to copy. `path` writes through `p1_path`, in a VM too, where the host then writes. See [Partition 1](#partition-1) |
 | `p1_path` | An absolute path where partition 1's root is mounted already, such as a VirtualBox shared folder. It serves only while it is a mount point that holds `multibootusb/grub/grub.cfg`, the same as partition 1's when that can be read. Then `check` and `baseline` read there; otherwise they read partition 1 itself. `deploy = path` writes there, and a plan reads there what it builds on, only while two things hold. No user but root can change its files, as with a share mounted with `uid=0,gid=0,dmode=0700,fmode=0600`. The share is mounted nowhere else, as VirtualBox's automount of it would be. Otherwise a plan reads partition 1 itself |
 | `output_dir` | Where an export goes, an absolute path: `/root/kernel-updater/out` by default. It must be a directory of root's, closed to group and others (mode 0700). It holds the latest export only |
 | `backups_keep` | How many dated backups of each file the safe writer keeps beside it: 1 to 99, 5 by default |

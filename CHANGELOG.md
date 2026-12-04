@@ -13,8 +13,11 @@ Each version is the GitHub release `vX.Y.Z`.
   have the shape of a hardware address, which made the weekly scan of the whole history fail.
 - CONTRIBUTING.md, Test data, names that one exemption.
 - README, CONTRIBUTING and SECURITY say each thing once where they can: README's Testing section
-  moved to CONTRIBUTING, Checks, and long rows and paragraphs that retold another section point
-  to it. A guard, a condition or a warning stays where the reader acts.
+  moved to CONTRIBUTING, Checks, and long rows and paragraphs that retold another section point to
+  it. A guard, a condition or a warning stays where the reader acts. Three sentences that
+  contradicted others now agree with them: the kernel hooks run from a kernel package's maintainer
+  scripts, the guest writes partition 1 itself with `--write-fat`, and the quarantine's days count
+  from the first `cleanup` run that went ahead.
 
 ## [1.0.1] - 2026-11-29
 
