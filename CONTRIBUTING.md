@@ -108,7 +108,9 @@ serials, `5ca1ab` for LVM UUIDs), which the `disk` pack lets through, and by-id 
 `Synthetic`. A value that looks private only as a whole, as an ISO 9660 date that has the shape
 of a MAC address, is built from fragments at run time. A value with no recognisable shape, such
 as a disk signature, can go in the clone's untracked `.git/info/privacy-denylist`, so that the
-hooks refuse it too. The config sets no exemption and no accepted finding.
+hooks refuse it too. The config sets one exemption and no accepted finding: the ISO 9660 date of
+`tests/grub-lint.bats`. Old versions of that test hold it whole, from before it was built from
+fragments, and the weekly scan of the whole history reads them. It is a date, not an address.
 
 <!-- standard:begin releasing -->
 ## Releasing
