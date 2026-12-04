@@ -1,7 +1,6 @@
 # Security policy
 
-kernel-updater has a single maintainer. It runs as root on a stick's Kali install, from the
-command line, the kernel hooks and an apt hook.
+kernel-updater has a single maintainer.
 
 <!-- standard:begin reporting -->
 ## Reporting a vulnerability
@@ -38,10 +37,10 @@ own apt sources.
 
 ## Data that stays private
 
-The tool reads no secrets. A real `grub.cfg` holds the stick's partition and
-encryption-container identifiers, which tie it to one physical device, so it stays out of the
-repository, and the tool's messages name kinds and counts, never such a value. Never paste a real
-`grub.cfg`, `blkid` output or logs with disk identifiers into issues, pull requests or commits.
+The tool reads no secrets. A real `grub.cfg` holds the stick's partition and encryption-container
+identifiers, which tie it to one physical device, so it stays out of the repository, as [CONTRIBUTING.md, Test data](https://github.com/Ochsyp/kernel-updater/blob/main/CONTRIBUTING.md#test-data) says. The tool's messages name kinds and counts, never such a value.
+Never paste a real `grub.cfg`, `blkid` output or logs with disk identifiers into issues, pull
+requests or commits.
 
 <!-- standard:begin automated-checks -->
 ## Automated checks

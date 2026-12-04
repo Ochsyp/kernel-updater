@@ -1,7 +1,7 @@
 # Contributing
 
-kernel-updater keeps the Kali entries of a MultiBootUSB stick bootable across kernel updates. One
-maintainer runs it. Only released versions should reach a stick.
+Only released versions of kernel-updater should reach a stick. [README.md](README.md) says what
+the tool does, and [SECURITY.md](SECURITY.md) who maintains it and what it trusts.
 
 <!-- standard:begin workflow -->
 ## Workflow
@@ -83,16 +83,22 @@ keeps the old private flag. Then that pull request merges before anything else: 
 
 ## Checks
 
+The tests use [bats-core](https://github.com/bats-core/bats-core) 1.13.0 or later, with stub commands. Run them from the repository root, in Git Bash or on Linux. Before a pull request:
+
 - `bats tests/` runs the suites that need no root and no Kali. Where a tool is missing, as
-  `grub-script-check`, `flock`, `mawk` or `pwsh` on Windows, its tests skip locally; in CI none
-  may skip.
-- ShellCheck reports nothing for any shell file: `tests/static.bats` runs it with `-x`.
-- `sh .githooks/privacy-scan --tracked` passes, with the `base` and `disk` packs the config
-  selects.
+  `grub-script-check`, `flock`, `mawk` or `pwsh` on Windows, its tests skip locally.
+- ShellCheck reports nothing for any shell file: `tests/static.bats` runs it with `-x`, and skips
+  while `shellcheck` is not on PATH.
+- `sh .githooks/privacy-scan --tracked`, the repository standard's scan, passes, with the `base` and
+  `disk` packs the config selects; `tests/repo.bats` runs it too. The `base` pack lets GitHub's
+  no-reply e-mail addresses through, and the `disk` pack refuses disk, partition and filesystem
+  identifiers outside the synthetic range of [Test data](#test-data).
 - `bats .github/standard/tests/` runs the standard's own suites, one file at a time in Git Bash
   on Windows.
 
-CI's `ci` workflow adds two stages of this repository's own:
+CI's `ci` workflow, the repository standard's, runs on every pull request, every push to `main`
+and once a week, with the standard's pinned bats and ShellCheck. It adds two stages of this
+repository's own:
 - `ci/test` runs `bats tests/` with `grub-script-check`, `mawk` and `gawk` installed;
 - `ci/system` runs the container suite in `tests/container` on a Kali rolling image built from
   `ci/kali`, and `tests/ntfs` and `tests/fat` as root on a synthetic stick in a loop file.
@@ -100,9 +106,156 @@ CI's `ci` workflow adds two stages of this repository's own:
 Both fail on any failed or skipped test. Neither can prove a boot of a real stick: after a
 change to the menu or the hooks, boot the stick's Kali natively and in the VM.
 
+### What the suites cover
+
+- The tests point the tool at a fixture tree, a terminal file and a lock file of their own,
+  through `KU_ROOT`, `KU_TTY` and `KU_LOCKFILE`. The tool takes those from the environment only
+  with `KU_TEST=1`, which the tests set. So a stray `KU_ROOT` never reaches the hooks. The same
+  holds for the partition-1 seams:
+  - `KU_P1_DIR`, a directory that stands in for partition 1's root, so nothing is found or
+    mounted;
+  - `KU_P1_DISK`, a disk image whose MBR boot code and first partition's boot sector the
+    baseline hashes;
+  - `KU_P1_FSTYPES`, the types a read-only mount tries;
+  - `KU_P1_PROBE`, the command that checks partition 1 before a read-write mount.
+- `disk.bats`, `deploy.bats` and `baseline.bats` run the partition-1 code with stub `lsblk`,
+  `blkid`, `findmnt`, `mount`, `stat`, `ntfs-3g.probe` and `systemd-detect-virt`. They cover:
+  - the stick found as `sda` or `sdb` through a crypt mapping;
+  - the identity check;
+  - the mount order and options, and the probe's verdicts;
+  - mounts that other users can change or that share the partition with another;
+  - `p1_path` mounted, empty, missing or another stick's;
+  - the deploy modes in and out of a VM and with `--dry-run`, their fallbacks and the root they
+    leave for a plan's reads;
+  - the safe writer's refusals, backups (a clock that went back included), failures and
+    restores;
+  - several files checked before the first is written;
+  - the reader, the export, and the baseline with a disk image.
+- `menu.bats` runs migrate's reading and writing of GRUB menus. The fixtures are stored LF, and
+  the tests make the CRLF copies MultiBootUSB writes. It covers:
+  - `menu.awk`'s scan of the Kali submenu, with braces in quotes and comments, options before
+    titles, nested entries, CRLF and LF, none, two and a marked one;
+  - the kernel parameters taken from the legacy entries and each rewrite, and those a plan
+    hides;
+  - `kali.cfg` rendered for `tests/fixtures/grub/migrate-before.cfg`, which must equal
+    `kali.expected.cfg`;
+  - the new `grub.cfg`, which must equal `migrate-after.cfg`, CRLF kept, also with far more
+    after the submenu than a pipe holds;
+  - the byte guard;
+  - finalize's removal of the legacy entries.
+- `migrate.bats` runs every stage and `--rollback` on a `KU_ROOT` tree and a partition-1 tree
+  with stub tools. Its `linux-update-symlinks` chooses the links as linux-base 4.17 does. It
+  covers:
+  - detect's appends and refusals;
+  - the system stage's preconditions, a lone bootable kernel beside another image, the order of
+    its `linux-update-symlinks` calls, its edit of `kernel-img.conf` and a write of it that
+    fails, the links left in `/`, grub-pc's question, results that fail its check, links kept
+    on another kernel that boots and a kernel install while it asks;
+  - menu and finalize written and exported, their refusals, a `grub.cfg` that changes while
+    menu asks, the stick's own GRUB lists, the parameters a plan hides, the initrds `live`
+    needs, `kali.cfg` written anew, the export a write makes stale, the baseline finalize leaves
+    to `baseline`, and the baseline entries every write keeps for files changed outside the
+    tool;
+  - byte-exact rollbacks, written and exported, and their refusals: a backup that does not
+    match its `MANIFEST`, a menu whose kernels are gone, and a stick that still sources
+    `kali.cfg`; and the changes to `grub.cfg` a rollback drops;
+  - backups named in the order of the runs, removed while unfinished and passed over without a
+    `MANIFEST`;
+  - the exit codes.
+- `cleanup.bats` runs `cleanup` on a `KU_ROOT` tree of a migrated system with stub tools. Its
+  `apt-get` answers the simulations and logs every call. It covers:
+  - the checks before the plan, a migration that is not finished, apt's and dpkg's locks as
+    `/proc/locks` under `KU_ROOT` shows them, the releases it keeps and a pending reboot;
+  - what each purge takes, keeps and only lists: the purge of the config files removed kernels
+    left, and the purge of the old kernels apt's autoremove names;
+  - kernels marked manual, the one purge with its exact options, a simulation that differs from
+    the plan, changes while the question waits, a purge that fails or that a signal cuts short,
+    and the check after it;
+  - each reason that keeps a module tree, and an owner each of `dpkg-query -S`'s four patterns
+    finds alone;
+  - an empty tree removed with `rmdir` and another moved into the quarantine, a kill before the
+    move, trees that are only listed, and merged and separate modules directories;
+  - the quarantine's `seen`, expiry and its order, `quarantine_days`, a clock that is behind and
+    the entries that are only listed;
+  - the dry run, the question, the records `--porcelain` prints, and the tools' environment.
+- `KU_AWK`, the awk the lint tests run `lint.awk` under, is also taken only with `KU_TEST=1`,
+  since `check` lints `kali.cfg` as root.
+- `grub-script-check` checks the example configs and a syntax error for `lint`, the lint fixture
+  runs under both `mawk` and `gawk`, and one test takes a real `flock`.
+- `tests/container` holds tests that change the system they run on: they build dummy kernel
+  packages with equivs whose maintainer scripts call `linux-update-symlinks` as real kernels
+  do, install, hold and remove them, mount a tmpfs on `/boot`, and run `check` with stubs only
+  for `uname` and `lsinitramfs`. `hooks.bats` installs kernel-updater with `install.sh` and
+  drives its hooks through real `dpkg`, `apt-get` and `linux-run-hooks` runs, with dummy
+  kernels whose maintainer scripts run the hooks as real ones do and an ext4 image with a
+  synthetic UUID loop-mounted on `/boot`. `migrate.bats` runs migrate's system stage with the
+  real `linux-update-symlinks`, then has kernel installs and removals move the links without
+  the tool, rolls the stage back, and has the real `grub-script-check` take the files the menu
+  stage writes. `cleanup.bats` purges dummy kernels with the real `apt-get` and `dpkg`: one
+  removed with its config files left, and the old kernel apt's autoremove names once the dummies
+  are marked auto, in one run, while the kernel `vmlinuz.old` points at stays when apt keeps
+  another; it purges nothing while a reboot is pending, refuses a purge that would take along a
+  package that depends on an old kernel's headers, removes the empty module tree a kernel
+  install the `/boot` guard refused leaves, quarantines a tree once a `dkms` stub lists no
+  modules for it, expires a back-dated quarantine entry, and finds a real `fcntl` lock on dpkg's
+  frontend lock in `/proc/locks`. They run only with `KU_CONTAINER=1` inside a
+  container, fail with it set anywhere else, and skip without it; `bats tests/` leaves the
+  subdirectory out. The image of `ci/system` comes from `ci/kali/Dockerfile`, pinned by digest
+  and updated by Dependabot. To run them locally:
+
+  ```bash
+  docker build --tag kernel-updater-kali ci/kali
+  docker run --rm --privileged --volume "$PWD:/src:ro" kernel-updater-kali
+  ```
+- `tests/ntfs` holds tests that write real NTFS. They build a synthetic stick in a loop file
+  with `sfdisk`: an MBR with the disk signature `5ca1ab1e`, partition 1 made with `mkntfs`
+  and given the serial `5CA1AB1E00000001` with `ntfslabel`, and partition 2 with ext4, which
+  they mount as `/boot` under their `KU_ROOT`. On it they find partition 1 from `/boot` and
+  check its identity, mount it with `ntfs3` and with `ntfs-3g`, see `ntfs-3g.probe` keep a
+  volume marked hibernated, and `ntfs3` one marked dirty, from a read-write mount, write a
+  CRLF `grub.cfg` with the safe writer, see a failed rename put it back as it was and a failed
+  read-back restore it, see a read-only mount send `direct` to export and a mount a
+  user owns serve no writer, and
+  record a baseline that catches one changed byte of a file and of the MBR boot code. Their
+  `migrate.bats` runs the menu stage end to end, `/boot` on a device-mapper device over
+  partition 2 as the stick's unlocked `/boot` is, lints `kali.cfg` with the stick's own GRUB
+  lists, and writes `kali.cfg` and the new `grub.cfg` to NTFS, CRLF kept, then has
+  `--rollback` put `grub.cfg` back byte for byte. They run only with `KU_NTFS=1`, fail with it when
+  not run as root, and skip without it. CI's `ci/system` stage installs `ntfs-3g` and `dmsetup`,
+  loads `ntfs3` and runs them with `sudo env "PATH=$PATH" KU_NTFS=1 bats --tap tests/ntfs`. Run them
+  only on a machine you can spare, as root.
+- `tests/contrib.bats` runs `contrib/initramfs/overlayroot-rw` with stub `mount`, `umount` and
+  `mkdir` and a mounts file in place of `/proc/mounts`: it leaves a root that is no overlay or
+  is read-write alone, remounts a read-only overlay's layers read-write while it moves only the
+  top mounts, mounts `/dev` anew when it will not move, leaves the root read-only when a step
+  fails, and goes on, saying so, when it cannot edit the fstab or mount `/dev` anew.
+- `tests/tools.bats` runs the Windows scripts in `tools/windows`, the steps around
+  `migrate --write-fat` that docs/migration.md lists, under `pwsh` with a stub `Get-Volume`:
+  each refuses, changing nothing, when BOOT is not there, is there twice, is not FAT or holds
+  no MultiBootUSB menu, works on a BOOT without a drive letter, and touches no letter. It skips
+  without `pwsh`.
+- `tests/fat` holds the same kind of tests for a FAT partition 1, as MultiBootUSB makes it:
+  partition 1 made FAT32 with `mkfs.vfat` and the serial `5CA1-AB1E`, and `syslinux` installed
+  in `multibootusb`, which writes its boot sector. On it they find partition 1 from `/boot` and
+  check its identity, mount it read-only with `vfat` as root's alone, read names stored in
+  capitals, see a mount a user owns serve no plan, see every deploy mode export instead of
+  writing, and see the tripwire pass a real "not cleanly unmounted" flag but catch any other
+  changed byte of the boot sector. Their `migrate.bats` runs `detect` on the stick and the menu
+  stage, which leaves its files in `output_dir` and partition 1 byte for byte as it was, and,
+  with `--write-fat` under a stub VMware, writes the menu and rolls it back. Their
+  `write.bats` sees each check before a FAT write refuse with partition 1 byte for byte as it
+  was, the writer read back through a new mount, a failed rename and a failed read-back put
+  back, FAT16 too, and a copy of partition 1 after every step the writer syncs, as a power loss
+  would leave it, pass `fsck.vfat -n` with the old or the new `grub.cfg`, or none only between
+  the move aside and the rename. They
+  run only with `KU_FAT=1`, as root; `ci/system` installs `dosfstools`, `syslinux`, `mtools`
+  and `dmsetup` and runs them with `sudo env "PATH=$PATH" KU_FAT=1 bats --tap tests/fat`.
+
 ## Test data
 
 Never commit a real `grub.cfg`, `blkid` output or any identifier read from a real disk.
+`.gitignore` excludes a `grub.cfg` in the repository root, and any `*.real.cfg` and `*.bak`
+copies.
 Examples and fixtures use made-up identifiers built from `5ca1ab1e` (`5CA1-AB1E` for FAT
 serials, `5ca1ab` for LVM UUIDs), which the `disk` pack lets through, and by-id names with
 `Synthetic`. A value that looks private only as a whole, as an ISO 9660 date that has the shape
