@@ -112,21 +112,19 @@ the same way with `sudo ./install.sh`, for development.
 `/usr/local/share/kernel-updater` and `/usr/local/bin/kernel-updater`, the kernel hooks to
 `/etc/kernel/{preinst,prerm,postinst}.d` and last apt-guard's configuration to
 `/etc/apt/apt.conf.d/50kernel-updater`, and lists every file with its SHA-256 in
-`/var/lib/kernel-updater/install.manifest`. On an update it
-replaces what changed and removes the files the new release no longer has, puts back a file whose
-owner or mode changed, and warns about each folder the files go in that a user other than root
-can change. Before it changes a
-file, the manifest lists both its old and its new contents, so a run cut short can be run
-again or undone with `--uninstall`. It refuses with exit 3, before changing anything, when a
-file in its way was not installed by it or has changed since; move that file away and run it
-again. `--dry-run` (`-n`) prints what would change, `--list` (`-l`) prints each file it
-installs with its target and mode, without root, and
-`--uninstall` removes every file the manifest lists, the APT configuration first. It leaves
-alone `/etc/kernel-updater.conf`, `migrate`'s backups in `/var/backups/kernel-updater` and what
-`/var/lib/kernel-updater` holds besides the manifest: the baseline and `cleanup`'s quarantine,
-whose module trees stay whole. It needs root (exit 77 otherwise) and takes the tool's lock
-(exit 75 while another run holds it). It exits 66 when its folder lacks a file, and 3,
-changing nothing, when a line of the manifest is damaged.
+`/var/lib/kernel-updater/install.manifest`. On an update it replaces what changed and removes the
+files the new release no longer has, puts back a file whose owner or mode changed, and warns about
+each folder the files go in that a user other than root can change. Before it changes a file, the
+manifest lists both its old and its new contents, so a run cut short can be run again or undone with
+`--uninstall`. It refuses with exit 3, before changing anything, when a file in its way was not
+installed by it or has changed since; move that file away and run it again. `--dry-run` (`-n`)
+prints what would change, `--list` (`-l`) prints each file it installs with its target and mode,
+without root, and `--uninstall` removes every file the manifest lists, the APT configuration first.
+It leaves alone `/etc/kernel-updater.conf`, `migrate`'s backups in `/var/backups/kernel-updater` and
+what `/var/lib/kernel-updater` holds besides the manifest: the baseline and `cleanup`'s quarantine,
+whose module trees stay whole. It needs root (exit 77 otherwise) and takes the tool's lock (exit 75
+while another run holds it). It exits 66 when its folder lacks a file, and 3, changing nothing, when
+a line of the manifest is damaged.
 
 The hooks only warn until `boot_fs_uuid` is set, and `install.sh` says so while it is not. To
 arm them, mount `/boot`, copy the example config from the unpacked release and set
@@ -687,12 +685,12 @@ safely. Only `migrate` writes it.
 
 ### Hooks
 
-`install.sh` installs four kernel hooks and apt-guard. `linux-run-hooks` runs the kernel hooks
-from the maintainer scripts of a kernel package. The hooks
-are armed while `boot_fs_uuid` is set. Until then they run the same checks but only warn. So the
-tool never blocks apt on a system it was not set up for. A configuration file they cannot use
-stops them with 78 all the same, as it stops every command that reads it. Such a file is, for
-example, one with a bad line or value, or one root does not own. While armed:
+`install.sh` installs four kernel hooks and apt-guard. `linux-run-hooks` runs the kernel hooks from
+the maintainer scripts of a kernel package. The hooks are armed while `boot_fs_uuid` is set. Until
+then they run the same checks but only warn. So the tool never blocks apt on a system it was not set
+up for. A configuration file they cannot use stops them with 78 all the same, as it stops every
+command that reads it. Such a file is, for example, one with a bad line or value, or one root does
+not own. While armed:
 
 | Hook | Runs | Refuses |
 |---|---|---|
@@ -755,9 +753,9 @@ by root and not writable by group or others. `examples/kernel-updater.conf` list
 | `previous_variants` | The variants that also get an entry for the previous kernel, which boots `/vmlinuz.old` and `/initrd.img.old`. It is a comma-separated part of `menu_variants`. The default is `default,failsafe`. Unless this key is set, a variant of that default which `menu_variants` lacks is left out |
 | `quarantine_days` | How many whole days a module tree that `cleanup` moved into its quarantine stays there. The days count from the later of the move and the first `cleanup` run after it that saw the tree there and went ahead. The value is 0 to 999, without a leading zero, and 30 by default. A `cleanup` run after that deletes the tree, unless the clock reads earlier than an entry there was moved or seen. 0 keeps every tree until you delete it. See [cleanup](#cleanup) |
 
-The UUIDs of `/boot` are written in the 8-4-4-4-12 hex form, in either case,
-and are kept lower case. Paths lose their trailing slashes. Lists of variants lose the blanks
-around their commas. Every key is optional, with two limits:
+The UUIDs of `/boot` are written in the 8-4-4-4-12 hex form, in either case, and are kept lower
+case. Paths lose their trailing slashes. Lists of variants lose the blanks around their commas.
+Every key is optional, with two limits:
 
 - `disk_ptuuid` and `p1_fs_uuid` must both be set before `baseline` records anything;
 - the five keys `migrate --stage detect` fills must be set before the system and menu stages

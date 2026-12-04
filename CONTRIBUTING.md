@@ -83,7 +83,8 @@ keeps the old private flag. Then that pull request merges before anything else: 
 
 ## Checks
 
-The tests use [bats-core](https://github.com/bats-core/bats-core) 1.13.0 or later, with stub commands. Run them from the repository root, in Git Bash or on Linux. Before a pull request:
+The tests use [bats-core](https://github.com/bats-core/bats-core) 1.13.0 or later, with stub
+commands. Run them from the repository root, in Git Bash or on Linux. Before a pull request:
 
 - `bats tests/` runs the suites that need no root and no Kali. Where a tool is missing, as
   `grub-script-check`, `flock`, `mawk` or `pwsh` on Windows, its tests skip locally.
