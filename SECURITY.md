@@ -1,7 +1,6 @@
 # Security policy
 
-kernel-updater has a single maintainer. It runs as root on a stick's Kali install, from the
-command line, the kernel hooks and an apt hook.
+kernel-updater has a single maintainer, who also runs it.
 
 <!-- standard:begin reporting -->
 ## Reporting a vulnerability
@@ -12,20 +11,20 @@ then **Report a vulnerability**. Do not open a public issue.
 
 ## Trust model
 
-The tool removes kernel packages and edits the stick's boot menu, so review every change before
-it reaches a stick, and keep a copy of the stick's `multibootusb/grub` folder before a release
-that changes the menu. It trusts root's own files: its configuration, which must be root's and
-writable by no one else, and the paths it writes, which no user but root may be able to change.
-It refuses a symlink on its way and settings taken from the environment, but for the test seams
-that only `KU_TEST=1` opens.
+The tool removes kernel packages and edits the stick's boot menu, so review every change before it
+reaches a stick, and keep a copy of the stick's `multibootusb/grub` folder before a release that
+changes the menu. It trusts root's own files: its configuration, which must be root's and writable
+by no one else, and the paths it writes, which no user but root may be able to change. It refuses a
+symlink on its way and settings taken from the environment, but for the test seams that only
+`KU_TEST=1` opens.
 
 ## Known exposure
 
 The tool runs as root, from the command line and from the kernel hooks on every kernel install.
 apt-guard runs as root on every apt run that starts dpkg, and starts the tool only when the run
 touches kernel, initramfs-tools or grub-pc packages. A change merged here reaches root on the
-stick's Kali once it is installed there by hand, so the maintainer's review of each pull request
-is the gate.
+stick's Kali once it is installed there by hand, so the maintainer's review of each pull request is
+the gate.
 
 Partition 1 is FAT or NTFS, which Windows, and any user who mounts it, can change. The tool
 follows no symlink there, writes it only through its safe writer, and check's tripwire reports a
@@ -38,9 +37,10 @@ own apt sources.
 
 ## Data that stays private
 
-The tool reads no secrets. A real `grub.cfg` holds the stick's partition and
-encryption-container identifiers, which tie it to one physical device, so it stays out of the
-repository, and the tool's messages name kinds and counts, never such a value. Never paste a real
+The tool reads no secrets. A real `grub.cfg` holds the stick's partition and encryption-container
+identifiers, which tie it to one physical device, so it stays out of the repository, as
+[CONTRIBUTING.md, Test data](https://github.com/Ochsyp/kernel-updater/blob/main/CONTRIBUTING.md#test-data)
+says. The tool's messages name kinds and counts, never such a value. Never paste a real
 `grub.cfg`, `blkid` output or logs with disk identifiers into issues, pull requests or commits.
 
 <!-- standard:begin automated-checks -->
