@@ -18,6 +18,10 @@ Each version is the GitHub release `vX.Y.Z`.
   contradicted others now agree with them: the kernel hooks run from a kernel package's maintainer
   scripts, the guest writes partition 1 itself with `--write-fat`, and the quarantine's days count
   from the first `cleanup` run that went ahead.
+- README's indexes name a thing in one clause and link to its section: the overview, the commands
+  and exit-code tables, the settings table and the list of tools. What only a row said moved into
+  its section, such as the exit codes of `lint`, of the postinst hook and of a rollback without a
+  backup.
 
 ## [1.0.1] - 2026-11-29
 
