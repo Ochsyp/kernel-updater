@@ -173,12 +173,12 @@ sudo's `secure_path` may lack `/usr/local/bin`.
 | 0 | Success |
 | 1 | Unexpected error |
 | 2 | Findings: `lint`, a `check` item or the postinst hook |
-| 3 | Refused before a change: a check, a guard, the writer, a `migrate` stage or `cleanup` refused. A configure that a guard hook refuses comes after the kernel's postinst moved the links |
-| 4 | A write failed, or a step of `cleanup` stopped partway; the message says what that left |
+| 3 | Refused before a change: a check, a guard ([Hooks](#hooks)), the writer ([Partition 1](#partition-1)), a [migrate](#migrate) stage or [cleanup](#cleanup) refused. A configure that a guard hook refuses comes after the kernel's postinst moved the links |
+| 4 | A write failed ([migrate](#migrate), [Partition 1](#partition-1)), or a step of [cleanup](#cleanup) stopped partway; the message says what that left |
 | 10 | Declined, or no terminal to confirm on without `--yes` |
 | 64 | Usage error |
-| 66 | An input cannot be found or read, such as a file, `/boot` or its LUKS header, partition 1 or a backup |
-| 75 | Busy, or something changed after the plan read it; nothing was changed, so run it again once the other run is done |
+| 66 | An input cannot be found or read, such as a file, `/boot` or its LUKS header, partition 1 or a backup; see [migrate](#migrate), [cleanup](#cleanup) and [baseline](#baseline) |
+| 75 | Busy, or something changed after the plan read it; nothing was changed, so run it again once the other run is done. See [migrate](#migrate), [cleanup](#cleanup) and [Partition 1](#partition-1) |
 | 77 | Not run as root |
 | 78 | Bad configuration, or another stick than the configuration names; for `migrate` and `cleanup`, also another `/boot` or container |
 | 128+N | Interrupted by signal N |
@@ -357,8 +357,9 @@ put back, a backup to copy back or a file to remove by hand, the files written b
 `output_dir` that holds no complete export, so the export must run again.
 
 `--rollback [STAMP]` undoes the newest run not rolled back yet. When `STAMP` is given, it must name
-that run, since stages undo in the reverse order they ran. It exits 66 when there is no such backup.
-The rollback:
+that run, since stages undo in the reverse order they ran. It exits 66 when it finds no backup to
+roll back, or none that `STAMP` names, and 3 when `STAMP` names a run rolled back already or another
+run than the newest. The rollback:
 
 - refuses (3) a backup that does not match its `MANIFEST` or holds anything else;
 - puts back `/etc/kernel-img.conf` and the links moved out of `/` for `system`;
@@ -505,7 +506,7 @@ It runs as root (77) under the tool's lock (75), a dry run too. It first checks 
 
   A tree is also only listed, so that no tree is ever copied, when any of these holds:
   - it lies on another filesystem than the quarantine;
-  - `mv` is older than coreutils 9.2;
+  - `mv` is older than coreutils 9.2, the first with `--no-copy`;
   - a user other than root can change the directory that holds the quarantine.
 
   `sudo mv -T ENTRY/tree PATH` moves a tree back while nothing is at `PATH`. `PATH` is the path
@@ -561,10 +562,11 @@ safely. Only `migrate` writes it.
   (`vfat`) or NTFS with the serial `p1_fs_uuid`. A VM that has the whole stick attached, as
   through a raw-disk VMDK, shows the same identifiers. So both checks hold natively and in such
   a VM. Messages say which part differs.
-- **Reaching it.** A reader only hashes and lints what it reads. Readers follow no symlink on
-  partition 1, which Windows or a user who owns a mount of it could have made. A file that is or
-  passes one counts as missing to the tripwire and as differing to the `deployed` item. Its GRUB
-  version counts as unknown, and `kali-cfg` fails. A reader takes the first of these that serves:
+- **Reaching it.** A reader, as `check` and `baseline` are, only hashes and lints what it reads.
+  Readers follow no symlink on partition 1, which Windows or a user who owns a mount of it could
+  have made. A file that is or passes one counts as missing to the tripwire and as differing to the
+  `deployed` item. Its GRUB version counts as unknown, and `kali-cfg` fails. A reader takes the
+  first of these that serves:
   - `p1_path`, while it serves. It serves while it is a mount point that holds
     `multibootusb/grub/grub.cfg`. When partition 1 can be read, that must also be the same
     `grub.cfg` as partition 1's. So neither the empty mount point of a share that is not
@@ -709,7 +711,7 @@ moves the links before any hook runs. So a configure refused while `/boot` is no
 still leave links under the mount point; `check` reports them as `boot-shadowed`. A configure
 refused while another filesystem is mounted there moves the links on that filesystem.
 
-A refusal exits 3 and says why and what to do:
+A refusal says why and what to do, and exits 3 for a guard hook or apt-guard:
 
 - unlock and mount `/boot`;
 - or, when another filesystem is mounted there, mount the stick's `/boot` instead, or set
