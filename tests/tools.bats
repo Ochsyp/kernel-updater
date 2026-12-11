@@ -428,7 +428,7 @@ make_stick() {
     # While the VM holds it, Windows may list it with its label, or not: no, with exit 3, only
     # for the errors that say that another program holds it. Those come from a copy of the scripts.
     TOOLS="$BATS_TEST_TMPDIR/tools"
-    cp -r "$REPO_DIR/tools/windows" "$TOOLS"
+    cp -R "$REPO_DIR/tools/windows" "$TOOLS"
     # shellcheck disable=SC2016 # PowerShell's variable, not the shell's
     sed -i 's/^function Get-OpenError(.*{/&\n    if ($env:KU_OPEN) { return [int]$env:KU_OPEN }/' \
         "$TOOLS/stick.ps1"
@@ -501,7 +501,7 @@ make_stick() {
     fi
     # As administrator, by a copy of the scripts that says so.
     TOOLS="$BATS_TEST_TMPDIR/tools"
-    cp -r "$REPO_DIR/tools/windows" "$TOOLS"
+    cp -R "$REPO_DIR/tools/windows" "$TOOLS"
     # shellcheck disable=SC2016 # PowerShell's variable, not the shell's
     sed -i 's/^function Test-Admin {/&\n    return $true/' "$TOOLS/stick.ps1"
     grep -q 'return .true' "$TOOLS/stick.ps1"
@@ -532,7 +532,7 @@ make_stick() {
     local name
     make_stick
     TOOLS="$BATS_TEST_TMPDIR/tools"
-    cp -r "$REPO_DIR/tools/windows" "$TOOLS"
+    cp -R "$REPO_DIR/tools/windows" "$TOOLS"
     rm "$TOOLS/stick.ps1"
     for name in "${ALL[@]}"; do
         run_boot "$name" usb

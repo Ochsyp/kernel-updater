@@ -2822,7 +2822,7 @@ _ku_mg_cleanup() {
             rm -f -- "$KU_MG_TMP"/i386-pc/* || status=1
             rmdir -- "$KU_MG_TMP/i386-pc" || status=1
         fi
-        rm -f -- "$KU_MG_TMP"/* || status=1
+        rm -f -- "${KU_MG_TMP:?}"/* || status=1
         rmdir -- "$KU_MG_TMP" || status=1
     fi
     return "$status"
