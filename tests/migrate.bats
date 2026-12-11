@@ -764,6 +764,20 @@ backups() {
     [[ "$stderr" == *"grub.cfg sources kali.cfg already; nothing to do"* ]]
 }
 
+@test "menu removes its private directory in /run, the GRUB lists lint read included" {
+    local lists="$REPO_DIR/share/kernel-updater/grub-2.02"
+    system_done
+    # The stick's lists, built from GRUB 2.02's names, so that lint copies them into the
+    # directory's own i386-pc.
+    sed -n 's/^\([^#].*\)$/\1: \1/p' "$lists/commands.txt" > "$GRUB/i386-pc/command.lst"
+    sed -n 's/^\([^#].*\)$/\1:/p' "$lists/modules.txt" > "$GRUB/i386-pc/moddep.lst"
+    [ -z "$(ls -A "$ROOT/run")" ]
+    run_ku migrate --stage menu --yes
+    [ "$status" -eq 0 ]
+    [[ "$stderr" != *"the stick's GRUB lists cannot be read"* ]]
+    [ -z "$(ls -A "$ROOT/run")" ]
+}
+
 @test "menu exports both files under their own names, and refuses before system and on checks" {
     run_ku migrate --stage menu --yes
     [ "$status" -eq 3 ]

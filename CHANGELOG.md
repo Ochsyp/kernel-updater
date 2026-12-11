@@ -24,6 +24,10 @@ Each version is the GitHub release `vX.Y.Z`.
   backup.
 - Repository standard 1.5.0: the copies and blocks of this release. The Kali image's Dependabot
   entry no longer waits 7 days, as the standard sets no cooldown.
+- The scripts and tests pass ShellCheck 0.12.0, which the repository standard will pin next:
+  `migrate`'s exit trap names its private directory with `${KU_MG_TMP:?}` before it empties it,
+  and the Windows tests copy the scripts with `cp -R`. A new test checks that `migrate --stage
+  menu` leaves nothing in `/run`.
 
 ## [1.0.1] - 2026-11-29
 
