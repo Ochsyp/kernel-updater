@@ -4,7 +4,7 @@
 # e2fsprogs for the ext4 image the hook tests mount on /boot, mawk, gawk and grub-common. The
 # base image is pinned by digest; Dependabot proposes updates. Run it with --privileged for the
 # mounts.
-FROM kalilinux/kali-rolling:latest@sha256:1ff4a2be3849333687b3ed2b31bb5af0cd1b7c0a11ec7713feb5abe5a6b2795c
+FROM kalilinux/kali-rolling:latest@sha256:007d88a0c53beea522372fcb259cf07e2134e1fbeb10ac5dcfdaf2b56a3ee8cd
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
