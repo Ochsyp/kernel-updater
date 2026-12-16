@@ -85,6 +85,7 @@ flowchart TD
   B -->|yes| C["dpkg unpacks the kernel;<br>the preinst hook checks /boot again"]
   C -->|"/boot is not mounted,<br>or another is"| H["The hook refuses;<br>a new kernel is not installed"]
   C --> D["The kernel's postinst moves the links:<br>vmlinuz to the new kernel, vmlinuz.old to the last"]
+  D -->|"postinst hooks: /boot<br>is not mounted, or another is"| F
   D --> E{"postinst hook: does the<br>new initrd hold what boot needs?"}
   E -->|no| F["The kernel stays half-configured;<br>boot the previous kernel and fix it"]
   E -->|yes| G["Reboot: the stick's menu boots /vmlinuz,<br>or /vmlinuz.old as the previous kernel"]

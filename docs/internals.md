@@ -1,7 +1,7 @@
 # How kernel-updater works inside
 
 This page is for a reader who wants to know how the tool reaches the stick and the system, and why
-it is safe. To use the tool, the [README](../README.md) is enough.
+it is safe. To use the tool, start with the [README](../README.md) and the guides it links.
 
 - [Partition 1](#partition-1): how the tool finds the stick's partition 1, reads it, and writes
   it safely, or exports the files instead.
@@ -16,9 +16,7 @@ safely. Only `migrate` writes it.
 
 ```mermaid
 flowchart TD
-  A["migrate has files to write"] --> P{"A root only root can<br>change to read the plan from?"}
-  P -->|no| U["Asks you to unmount it<br>in the desktop; nothing changes"]
-  P -->|yes| B{"FAT partition 1?"}
+  A["migrate has files to write"] --> B{"FAT partition 1?"}
   B -->|yes| C{"--write-fat, under VMware,<br>and every FAT check holds?"}
   C -->|yes| W["The safe writer writes them"]
   C -->|"no --write-fat"| X["Export to output_dir"]
@@ -32,18 +30,21 @@ flowchart TD
   E -->|no| X
   F -->|yes| W
   F -->|no| X
+  X --> P{"A root only root can<br>change to read from?"}
+  P -->|yes| V["The files go to output_dir"]
+  P -->|no| U["Asks you to unmount it<br>in the desktop; nothing changes"]
 ```
 
-1. Every plan reads partition 1 from a root only root can change, for a write and an export
-   alike. While a desktop has partition 1 mounted for its user, there is none, and the run asks
-   you to unmount it there.
-2. A FAT partition 1 is written only with `--write-fat`, under VMware, when every check of
+1. A FAT partition 1 is written only with `--write-fat`, under VMware, when every check of
    [Writing FAT](#writing-fat) holds. Without the flag its files are exported; with it, a failed
    check refuses the run.
-3. On NTFS, `deploy = export` always exports.
-4. In a VM, `auto` and `direct` export, since Windows may have partition 1 mounted on the host.
-5. Natively, `auto` and `direct` write when they get a root they may write; else they export.
-6. `path` writes through the share at `p1_path` while it serves; else it exports.
+2. On NTFS, `deploy = export` always exports.
+3. In a VM, `auto` and `direct` export, since Windows may have partition 1 mounted on the host.
+4. Natively, `auto` and `direct` write when they get a root they may write; else they export.
+5. `path` writes through the share at `p1_path` while it serves; else it exports.
+6. An export, like a write, reads partition 1 only from a root only root can change. While a
+   desktop has partition 1 mounted for its user, there is none, and the run asks you to unmount
+   it there. A FAT write refuses then, since nothing may have partition 1 mounted.
 
 [Deploying](#deploying) gives the full rules.
 
