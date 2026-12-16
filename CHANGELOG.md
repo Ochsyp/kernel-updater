@@ -28,6 +28,7 @@ Each version is the GitHub release `vX.Y.Z`.
   `migrate`'s exit trap names its private directory with `${KU_MG_TMP:?}` before it empties it,
   and the Windows tests copy the scripts with `cp -R`. A new test checks that `migrate --stage
   menu` leaves nothing in `/run`.
+- Repository standard 2.1.0: the copies and blocks of this release.
 
 ## [1.0.1] - 2026-11-29
 

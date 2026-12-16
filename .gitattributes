@@ -22,4 +22,5 @@
 /.gitleaksignore export-ignore
 /.shellcheckrc export-ignore
 /CONTRIBUTING.md export-ignore
+/docs/writing.md export-ignore
 # standard:end gitattributes
