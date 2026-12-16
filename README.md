@@ -155,9 +155,9 @@ flowchart TD
   `migrate --rollback` and stop.
 - **8:** `menu` writes `kali.cfg` and the new `grub.cfg`, and keeps the old entries as "...
   (legacy entries)". Natively, on an NTFS partition 1, it writes them itself where it can.
-  Otherwise it exports them: copy them to BOOT from Windows, then run `check`. Under VMware,
-  [`--write-fat`](docs/migration.md#writing-a-fat-partition-1-from-the-vm) lets the VM write a FAT
-  partition 1 itself.
+  Otherwise it exports them: [carry them](docs/migration.md#carrying-an-export-to-windows) to
+  Windows, copy them to BOOT, then run `check`. Under VMware, [`--write-fat`](docs/migration.md#writing-a-fat-partition-1-from-the-vm)
+  lets the VM write a FAT partition 1 itself.
 - **9:** boot each new entry, natively and in the VM. When one fails, boot the legacy entries, run
   `migrate --rollback`, and copy its export if it made one.
 - **10:** `finalize` removes the legacy entries. Like step 8, it writes partition 1, with

@@ -279,7 +279,8 @@ The files go to `output_dir` instead in these cases:
 
 Then do this:
 
-1. In Windows, copy the files into `BOOT:\multibootusb\grub\`, `kali.cfg` first, as
+1. Carry the export to Windows, as [the next section](#carrying-an-export-to-windows) shows.
+   In Windows, copy its files into `BOOT:\multibootusb\grub\`, `kali.cfg` first, as
    `DEPLOY.txt` there says.
 2. Run `sudo /usr/local/bin/kernel-updater check`. Its `deployed` item compares the stick with
    the export. Its `tripwire` item fails for the two files, when a baseline is stored, until
@@ -287,6 +288,34 @@ Then do this:
 
 If a later stage or rollback writes partition 1 while an export is still not copied, it deletes
 that export: copied afterwards, the export would undo the write.
+
+### Carrying an export to Windows
+
+`output_dir` lies on Kali's encrypted root, which Windows cannot read. Carry the exported folder
+on something both can read:
+
+- a second USB stick, natively or in the VM;
+- under VMware, a shared folder of the VM.
+
+Never mount the stick's BOOT in Kali for it.
+
+`output_dir` is root's alone, so the copy needs `sudo`. With the default `output_dir`, and `DEST`
+the mount point of the second stick or of the shared folder, in Kali:
+
+```bash
+sudo cp -r /root/kernel-updater/out "DEST/kernel-updater-export"
+cd "DEST/kernel-updater-export" && sha256sum -c SHA256SUMS
+```
+
+`kernel-updater-export` must not exist in `DEST` yet. `sha256sum` must print `OK` for each file.
+The folder holds the files for BOOT, their `SHA256SUMS` and `DEPLOY.txt`.
+
+In Windows, copy only the files `DEPLOY.txt` lists, in its order, from that folder into
+`BOOT:\multibootusb\grub\`. Then run `sudo /usr/local/bin/kernel-updater check` in Kali: its
+`deployed` item is `ok` once the stick holds the files `SHA256SUMS` lists.
+
+The files name the stick's encryption container and partitions. Once `deployed` is `ok`, delete
+the carried folder from the second stick or the shared folder.
 
 ### Writing a FAT partition 1 from the VM
 
@@ -543,8 +572,8 @@ sudo /usr/local/bin/kernel-updater migrate --stage finalize
 ```
 
 On a FAT partition 1, in the VM, add `--write-fat` and do steps A to D around it. Without it, the
-stage exports `grub.cfg`: copy it into `BOOT:\multibootusb\grub\` from Windows, as
-`DEPLOY.txt` says.
+stage exports `grub.cfg`: carry it to Windows as
+[step 8](#carrying-an-export-to-windows) shows, and copy it into `BOOT:\multibootusb\grub\`.
 
 The stage removes the legacy submenu from `grub.cfg`, and nothing else.
 
@@ -604,13 +633,16 @@ First it keeps a copy of the current initrd in `/root`, as step 1 of the runbook
 files: never copy it to partition 1 or to Windows.
 
 Should the new initrd not boot, that section says how to put the copy back; once it has booted,
-delete the copy. Each line runs only when the one before it worked.
+delete the copy. Each line runs only when the one before it worked. A block stops before its
+first change while a copy of that initrd is in `/root` already. So boot the new initrd once, and
+delete that copy, before you run the next block.
 
 When overlayroot is missing, install it. Its install rebuilds the initrd, so the copy comes
 first:
 
 ```bash
 k=$(readlink /boot/vmlinuz) && k=${k##*vmlinuz-} &&
+  sudo test ! -e "/root/initrd.img-$k" &&
   sudo cp -p "/boot/initrd.img-$k" /root/ &&
   sudo apt install overlayroot &&
   sudo update-initramfs -u -k "$k"
@@ -638,6 +670,7 @@ From the unpacked release folder:
 
 ```bash
 k=$(readlink /boot/vmlinuz) && k=${k##*vmlinuz-} &&
+  sudo test ! -e "/root/initrd.img-$k" &&
   sudo cp -p "/boot/initrd.img-$k" /root/ &&
   sudo install -m 0755 contrib/initramfs/overlayroot-rw /etc/initramfs-tools/scripts/init-bottom/overlayroot-rw &&
   sudo update-initramfs -u -k "$k"
@@ -666,6 +699,7 @@ To take the script out again:
 
 ```bash
 k=$(readlink /boot/vmlinuz) && k=${k##*vmlinuz-} &&
+  sudo test ! -e "/root/initrd.img-$k" &&
   sudo cp -p "/boot/initrd.img-$k" /root/ &&
   sudo rm /etc/initramfs-tools/scripts/init-bottom/overlayroot-rw &&
   sudo update-initramfs -u -k "$k"
@@ -721,7 +755,8 @@ the rollback would restore.
     from Windows or run the menu stage again.
   - In the VM, with `--deploy export`, or on a FAT partition 1 without `--write-fat`, the old
     `grub.cfg` is exported. It is exported also when the stick holds it already, so that the
-    menu stage's export is gone from `output_dir`. Copy it as `DEPLOY.txt` says.
+    menu stage's export is gone from `output_dir`. Copy it as
+    [Carrying an export to Windows](#carrying-an-export-to-windows) says.
 - **menu, run again**: a run that wrote `kali.cfg` alone puts back the `kali.cfg` it replaced.
   One that wrote a missing `kali.cfg` leaves it, since `grub.cfg` sources it.
 - **system**: `/etc/kernel-img.conf` is as it was before, and the old links go back to `/`.
