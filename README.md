@@ -12,6 +12,7 @@ machine from the same stick.
 - **The Kali install** on the same stick has an encrypted `/boot` that GRUB unlocks, and an
   encrypted root behind it. One submenu of the stick's menu starts it.
 - **The virtual machine** runs the same install straight from the stick, through the same menu.
+  Only under VMware may `migrate` write a FAT partition 1 from it.
 
 Until `migrate` has run, the Kali entries name a kernel version, as `/vmlinuz-<version>`. When
 apt removes that kernel, the entries point at files that are gone. `migrate` solves that once.
@@ -27,9 +28,7 @@ apt removes that kernel, the entries point at files that are gone. `migrate` sol
 |---|---|---|
 | Bash 4.4 or later, GNU coreutils, grep, sed, awk and `flock` | `flock` is in util-linux | every command |
 | `grub-script-check` | `grub-common` | `migrate`, for the new menu; `lint` adds a syntax check with it |
-| `findmnt`, `lsblk`, `blkid`; `mount`, `umount` | util-linux; `mount` | `check`, the hooks |
-| `dpkg-query`; `linux-version` | dpkg; linux-base | `check`, the hooks, and `cleanup` for `dpkg-query` |
-| `cryptsetup`, `dumpe2fs`, `lsinitramfs`, `debconf-show` | cryptsetup, e2fsprogs, initramfs-tools, debconf | `check`, the hooks |
+| `findmnt`, `lsblk`, `blkid`, `mount`, `umount`, `dpkg-query`, `linux-version`, `cryptsetup`, `dumpe2fs`, `lsinitramfs`, `debconf-show` | util-linux, mount, dpkg, linux-base, cryptsetup, e2fsprogs, initramfs-tools, debconf | `check`, the hooks; `cleanup` too for `dpkg-query` |
 | the kernel's `vfat` driver | the kernel | reading a FAT partition 1; writing it with `migrate --write-fat`, under VMware |
 | the kernel's `ntfs3` driver, or `ntfs-3g` | `ntfs-3g` | reading an NTFS partition 1 |
 | `ntfs3` and `ntfs-3g.probe` | the kernel; `ntfs-3g` | writing an NTFS partition 1 |
@@ -39,23 +38,30 @@ apt removes that kernel, the entries point at files that are gone. `migrate` sol
 
 ## Get it
 
+Before a first migration, do steps 1 and 2 of [docs/migration.md](docs/migration.md) in Windows.
+
 Install a published release from the
 [releases page](https://github.com/Ochsyp/kernel-updater/releases). Each release holds
 `kernel-updater-X.Y.Z.tar.gz` and `SHA256SUMS`. On Kali, in a new empty folder, set `v` to the
-release's version and run:
+release's version, without the leading `v`, and run:
 
 ```bash
 v=1.0.1
 curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/kernel-updater-$v.tar.gz"
 curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`sha256sum` must print `kernel-updater-X.Y.Z.tar.gz: OK`; stop when it does not. Only then
+unpack and install:
+
+```bash
 tar -xzf "kernel-updater-$v.tar.gz"
 sudo "./kernel-updater-$v/install.sh"
 ```
 
-`sha256sum` must print `kernel-updater-X.Y.Z.tar.gz: OK`; stop when it does not. No step needs a
-key, a token or a login. `install.sh` puts the tool under `/usr/local`, the kernel hooks under
-`/etc/kernel` and apt-guard's configuration under `/etc/apt/apt.conf.d`.
+No step needs a key, a token or a login. `install.sh` puts the tool under `/usr/local`, the
+kernel hooks under `/etc/kernel` and apt-guard's configuration under `/etc/apt/apt.conf.d`.
 
 - **To update,** do the same with the newer version.
 - **To uninstall,** run `sudo ./kernel-updater-X.Y.Z/install.sh --uninstall`. It keeps your
@@ -80,26 +86,29 @@ boots those links. From then on a kernel update changes nothing on the stick's p
 
 ```mermaid
 flowchart TD
-  A["sudo apt full-upgrade"] --> B{"apt-guard: is /boot<br>the one the config names?"}
-  B -->|no| R["apt refuses the run;<br>nothing changes"]
-  B -->|yes| C["dpkg unpacks the kernel;<br>the preinst hook checks /boot again"]
-  C -->|"/boot is not mounted,<br>or another is"| H["The hook refuses;<br>a new kernel is not installed"]
-  C --> D["The kernel's postinst moves the links:<br>vmlinuz to the new kernel, vmlinuz.old to the last"]
-  D -->|"postinst hooks: /boot<br>is not mounted, or another is"| F
-  D --> E{"postinst hook: does the<br>new initrd hold what boot needs?"}
-  E -->|no| F["The kernel stays half-configured;<br>boot the previous kernel and fix it"]
+  A["sudo apt update, then<br>sudo apt full-upgrade"] --> B{"apt-guard: does the run change kernel<br>or initramfs-tools packages while /boot<br>is not the one the config names?"}
+  B -->|yes| R["apt refuses the run;<br>nothing changes"]
+  B -->|no| C{"preinst hook: is the<br>configured /boot mounted?"}
+  C -->|no| H["The hook refuses;<br>a new kernel is not installed"]
+  C -->|yes| D["dpkg unpacks the kernel. Its postinst<br>moves vmlinuz to the new kernel<br>and vmlinuz.old to the previous one"]
+  D --> P{"postinst hooks: is the<br>configured /boot mounted?"}
+  P -->|no| M["Half-configured: mount that /boot,<br>then dpkg --configure -a"]
+  P -->|yes| E{"postinst hook: does the new<br>initrd hold what boot needs?"}
+  E -->|"no, with verify_action = fail"| F["Half-configured: do not reboot;<br>fix it, as What can go wrong says"]
   E -->|yes| G["Reboot: the stick's menu boots /vmlinuz,<br>or /vmlinuz.old as the previous kernel"]
 ```
 
-1. You run `sudo apt full-upgrade` with `/boot` unlocked and mounted.
+1. With `/boot` unlocked and mounted, you run `sudo apt update`, then `sudo apt full-upgrade`.
 2. Before dpkg starts, apt-guard refuses a run that changes kernel or initramfs-tools packages
    while `/boot` is not the filesystem `boot_fs_uuid` names. A refused run changes nothing.
-3. dpkg unpacks the kernel. The preinst hook checks `/boot` again, which covers a `dpkg -i` of a
-   `linux-image` package too.
+3. Before dpkg unpacks a kernel, the preinst hook checks `/boot` again. This covers a `dpkg -i`
+   of a `linux-image` package too.
 4. The kernel's own postinst has linux-base move the links: `vmlinuz` and `initrd.img` to the new
    kernel, the `.old` links to the one they left. Then the postinst hooks check `/boot` again.
+   When they refuse, mount the right `/boot`, then run `sudo dpkg --configure -a`.
 5. The postinst hook `kernel-updater` checks the new initrd. When it lacks what the boot needs, the
-   kernel stays half-configured; see [What can go wrong](#what-can-go-wrong).
+   kernel stays half-configured: do not reboot, and see [What can go wrong](#what-can-go-wrong).
+   With `verify_action = warn` the hook only warns.
 6. On reboot the stick's menu boots `/vmlinuz`, or `/vmlinuz.old` for the previous kernel. GRUB
    still asks for the passphrase of `/boot`.
 
@@ -114,66 +123,77 @@ the tool's lock, prints a plan, asks before it carries it out, and changes nothi
 
 ### Migrate once
 
-[docs/migration.md](docs/migration.md) walks through it, with the tests between the stages:
+[docs/migration.md](docs/migration.md) walks through it, with the tests between the stages.
+Always name a `--stage`: a bare `migrate` runs `detect`, `system` and `menu` in turn, past the
+tests of steps 5 and 7.
 
 ```mermaid
 flowchart TD
-  A["1-3. In Windows, back up the menu<br>and leave the stick clean; install"] --> B["4. migrate --stage detect"]
-  B --> C["5. check"]
-  C --> D["6. migrate --stage system"]
-  D --> E{"7. Do both pairs of links load<br>at the GRUB prompt, natively and in the VM?"}
+  A["Steps 1-3: back up the menu and leave<br>the stick clean in Windows; install in Kali"] --> B["Step 4: migrate --stage detect"]
+  B --> C["Step 5: check"]
+  C --> D["Step 6: migrate --stage system"]
+  D --> E{"Step 7: do both pairs of links load<br>at the GRUB prompt, natively and in the VM?"}
   E -->|no| X["migrate --rollback, and stop"]
-  E -->|yes| F["8. migrate --stage menu"]
+  E -->|yes| F["Step 8: migrate --stage menu"]
   F --> G{"Did it write<br>partition 1 itself?"}
   G -->|no, it exported| H["Copy the files from output_dir<br>to BOOT in Windows, then check"]
-  G -->|yes| I{"9. Do the new entries boot,<br>natively and in the VM?"}
+  G -->|yes| I{"Step 9: do the new entries boot,<br>natively and in the VM?"}
   H --> I
-  I -->|no| Y["Boot the legacy entries,<br>then migrate --rollback"]
-  I -->|yes| J["10. migrate --stage finalize;<br>copy its export, if it made one"]
-  J --> K["11. baseline where needed, then check"]
+  I -->|no| Y["Boot the legacy entries, then<br>migrate --rollback; copy its export, if any"]
+  I -->|yes| J["Step 10: migrate --stage finalize;<br>copy its export, if it made one"]
+  J --> K["Step 11: baseline where needed, then check"]
 ```
 
 - **Steps 1 to 3:** in Windows, copy `multibootusb\grub` from the BOOT volume to a safe place,
   turn Fast Startup off and eject the stick. Then install kernel-updater in Kali.
 - **4:** `detect` appends what `/etc/kernel-updater.conf` lacks of the identifiers of `/boot` and
   the stick; this arms the hooks. A key set to another value stops it with exit 78.
-- **5:** `check` shows no failed item except `grub-pc`.
+- **5:** `check` shows no failed item except `grub-pc`, and `boot-identity`, `boot-luks` and
+  `boot-ext` are `ok`. When one of those three is not, stop and settle what it names.
 - **6:** `system` sets up the links in `/boot`.
-- **7:** load both pairs of links at the GRUB prompt. When one fails, roll back and stop.
+- **7:** natively and in the VM, load both pairs of links at the GRUB prompt. When one fails, run
+  `migrate --rollback` and stop.
 - **8:** `menu` writes `kali.cfg` and the new `grub.cfg`, and keeps the old entries as "...
-  (legacy entries)". It exports the files for you to copy from Windows, then `check`: in the VM
-  with `deploy` `auto` or `direct`, on a FAT partition 1, or with `--deploy export`. In the VM,
-  [`--write-fat`](docs/migration.md#writing-a-fat-partition-1-from-the-vm) writes FAT.
-- **9:** boot each new entry. When one fails, boot the legacy entries and roll back.
-- **10:** `finalize` removes the legacy entries; copy its export as in step 8, if it made one.
+  (legacy entries)". Natively, on an NTFS partition 1, it writes them itself where it can.
+  Otherwise it exports them: copy them to BOOT from Windows, then run `check`. Under VMware,
+  [`--write-fat`](docs/migration.md#writing-a-fat-partition-1-from-the-vm) lets the VM write a FAT
+  partition 1 itself.
+- **9:** boot each new entry, natively and in the VM. When one fails, boot the legacy entries, run
+  `migrate --rollback`, and copy its export if it made one.
+- **10:** `finalize` removes the legacy entries. Like step 8, it writes partition 1, with
+  `--write-fat` on FAT, or exports `grub.cfg` for you to copy.
 - **11:** `baseline` records what finalize or an export changed; `check` shows no failed item.
 
 ### Update kernels
 
-With `/boot` unlocked and mounted:
+Unlock and mount `/boot`, as [docs/runbook.md, Before anything](docs/runbook.md#before-anything)
+shows. Then:
 
 ```bash
+sudo apt update
 sudo apt full-upgrade
 ```
 
-Then reboot into "Kali GNU/Linux" and run `check` (below). Nothing on partition 1 changes, so
-there is nothing to copy.
+When apt ends without an error, and kernel-updater's hook printed no warning, reboot into "Kali
+GNU/Linux" and run `check` (below). Otherwise do not reboot; see
+[What can go wrong](#what-can-go-wrong). Nothing on partition 1
+changes, so there is nothing to copy.
 
 ### Clean up old kernels
 
 Old kernels and the config files of removed ones pile up. `cleanup` purges them in one apt run,
-and never the running kernel or one the links in `/boot` point at. Purged packages cannot be
-rolled back, so read the plan first:
+and never the running kernel or one the links in `/boot` point at. It also moves the module trees
+no package owns into a quarantine, and deletes them there after 30 days. Purged packages cannot
+be rolled back, so read the plan first:
 
 ```bash
 sudo /usr/local/bin/kernel-updater cleanup -n
 sudo /usr/local/bin/kernel-updater cleanup
 ```
 
-`cleanup` refuses until `migrate --stage finalize` is done, since the legacy entries, and a
-rollback of the menu stage, boot kernels by their versions. [docs/runbook.md](docs/runbook.md)
-says what its plan means and what to do when it refuses; [docs/cleanup.md](docs/cleanup.md) has
-every rule.
+`cleanup` refuses until `migrate --stage finalize` is done. [docs/runbook.md](docs/runbook.md)
+says what its plan means and what to do when it refuses; [docs/cleanup.md](docs/cleanup.md) says
+why, and has every rule.
 
 ### Check that it works
 
@@ -183,9 +203,9 @@ fail. [docs/commands.md, check](docs/commands.md#check) explains every item.
 
 ### Commands
 
-```text
-kernel-updater [OPTIONS] COMMAND [ARGS]
-```
+The form is `kernel-updater [OPTIONS] COMMAND [ARGS]`. The settings are `key = value` lines in
+`/etc/kernel-updater.conf`, all optional; [docs/commands.md](docs/commands.md#configuration)
+explains each.
 
 | Command | Does |
 |---|---|
@@ -214,7 +234,7 @@ the tool was started from.
 | 0 | Success |
 | 1 | Unexpected error |
 | 2 | Findings: `lint`, a `check` item or the postinst hook |
-| 3 | Refused before a change: a check, a guard hook or apt-guard, the writer, a `migrate` stage or `cleanup`. A configure that a guard hook refuses comes after the kernel's postinst moved the links |
+| 3 | Refused: a check, a guard hook or apt-guard, the writer, a `migrate` stage or `cleanup`. Nothing was changed, with one exception: when a guard hook refuses while a kernel is being configured, the links in `/boot` have already moved |
 | 4 | A write failed, or a step of `cleanup` stopped partway; the message says what that left |
 | 10 | Declined, or no terminal to confirm on without `--yes` |
 | 64 | Usage error |
@@ -224,50 +244,45 @@ the tool was started from.
 | 78 | Bad configuration, or another stick than the configuration names; for `migrate` and `cleanup`, also another `/boot` or container |
 | 128+N | Interrupted by signal N |
 
-The settings are `key = value` lines in `/etc/kernel-updater.conf`, all optional;
-[docs/commands.md, Configuration](docs/commands.md#configuration) explains each key.
-
 ## What can go wrong
 
-Every refusal says why and what to do.
+A refusal says why, and in most cases what to do.
 
 | What you see | What to do |
 |---|---|
-| `sha256sum` does not print `OK` | Stop: do not install that archive |
-| `install.sh` exits 3: a file in its way was not installed by it, or changed since | Move that file away and run it again |
-| A guard hook or apt-guard refuses with exit 3 | See below |
-| apt-guard refuses a `grub-pc` upgrade | `grub-pc/install_devices` names a device, or `debconf-show` cannot read grub-pc's answers. `migrate --stage system` offers to empty it; `dpkg-reconfigure grub-pc` changes it |
-| A new kernel fails the postinst hook's check | See below |
+| `sha256sum` does not print `OK` | Stop: do not unpack or install that archive |
+| `install.sh` exits 3 | A file in its way was not installed by it, or changed since: move that file away and run it again. Or a line of its manifest is damaged; nothing was changed |
+| Exit 78 naming `/etc/kernel-updater.conf` | A bad line or value, a key set twice, or a file root does not own. The hooks then stop apt too, armed or not. Fix what the message names |
+| A guard hook or apt-guard refuses with exit 3 | See "A guard refuses a kernel change" below |
+| apt-guard refuses a `grub-pc` upgrade | Its install devices must end up empty, never naming the stick: [docs/runbook.md](docs/runbook.md#when-apt-guard-refuses-a-grub-pc-upgrade) says how |
+| A new kernel fails the postinst hook's check | See "A new kernel fails the check" below |
 | A command exits 75 | Another run, apt or dpkg is busy, or the system changed while it asked. Run it again once that is done |
 | `check`: `tripwire` fails | The stick's boot code changed. After a change you made on purpose, run `baseline` to record it |
-| `check`: `deployed` fails | An export waits to be copied to the stick. Copy it only if you have not yet: copied again after the stick changed, it would undo that change |
+| `check`: `deployed` fails | An export waits to be copied to the stick, or its `SHA256SUMS` is damaged. Copy an export only once: copied again after the stick changed, it would undo that change |
 | `migrate` exits 4 | The message says what the failed write left. [docs/migration.md](docs/migration.md#rolling-back) says how to roll back |
 | `cleanup` refuses | [docs/runbook.md, When cleanup refuses](docs/runbook.md#when-cleanup-refuses) |
 | Neither Kali entry boots | [docs/runbook.md, When a new kernel fails](docs/runbook.md#when-a-new-kernel-fails) |
 
 **A guard refuses a kernel change** while `/boot` is not mounted, or another filesystem is:
 
-- unlock and mount `/boot`;
+- unlock and mount `/boot`, as [docs/runbook.md](docs/runbook.md#before-anything) shows;
 - or, when another filesystem is mounted there, mount the stick's `/boot` instead, or set
   `boot_fs_uuid` anew if `/boot` was made anew;
 - or, in a chroot, mount `/proc`, so that `findmnt` can read the mount table.
 
-Then run apt again, or `dpkg --configure -a` for a half-configured kernel. A configure refused
-while `/boot` was not mounted can still leave links under the mount point, which `check` reports
-as `boot-shadowed`. To get past the hooks on purpose, comment out `boot_fs_uuid`, which disarms
-them, or run `install.sh --uninstall`.
+Then run apt again, or `sudo dpkg --configure -a` for a half-configured kernel. A configure
+refused while `/boot` was not mounted can still leave links under the mount point, which `check`
+reports as `boot-shadowed`. One refused while another filesystem was mounted there moves the
+links on that filesystem. To get past the hooks on purpose, comment out `boot_fs_uuid`, which
+disarms them, or run `install.sh --uninstall`.
 
-**A new kernel fails the check:** its package stays half-configured, and with the links in
-`/boot`, `/boot/vmlinuz` and `/boot/initrd.img` already point at it. Until the check passes, boot
-"Kali GNU/Linux (previous kernel)". Fix the cause the hook names, then, with the new kernel's
-release as `VERSION`:
+**A new kernel fails the check:** its package stays half-configured, and `/boot/vmlinuz` and
+`/boot/initrd.img` already point at it. Do not reboot until the check passes. Fix it as
+[docs/runbook.md, When a new kernel fails](docs/runbook.md#when-a-new-kernel-fails) says. If you
+rebooted already and it fails, boot "Kali GNU/Linux (previous kernel)".
 
-```bash
-sudo update-initramfs -u -k VERSION
-sudo dpkg --configure -a
-```
-
-Install kernels with apt. A `dpkg -i` of a `linux-binary` package alone runs no guard.
+Install kernels with apt. Kali splits a kernel into several packages, and a `dpkg -i` of its
+`linux-binary` package alone runs no guard.
 
 ## Where the details are
 

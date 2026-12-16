@@ -142,13 +142,9 @@ commands. Run them from the repository root, in Git Bash or on Linux. Before a p
   skip.
 - ShellCheck reports nothing for any shell file: `tests/static.bats` runs it with `-x`, and skips
   while `shellcheck` is not on PATH.
-- `sh .githooks/privacy-scan --tracked` passes. It is the repository standard's scan that the
-  hooks and CI run, with the `base` and `disk` packs the config selects; `tests/repo.bats` runs it
-  too.
-  - It also refuses any term in a denylist, such as the untracked `.git/info/privacy-denylist`.
-  - The `base` pack lets GitHub's no-reply e-mail addresses through.
-  - The `disk` pack refuses disk, partition and filesystem identifiers outside the synthetic
-    range of [Test data](#test-data).
+- `sh .githooks/privacy-scan --tracked` passes, with the `base` and `disk` packs the config
+  selects; `tests/repo.bats` runs it too. The `base` pack lets GitHub's no-reply e-mail addresses
+  through. [Test data](#test-data) says what the `disk` pack lets through.
 - `bats .github/standard/tests/` runs the standard's own suites, one file at a time in Git Bash
   on Windows.
 
@@ -207,16 +203,21 @@ These three run real tools, so each runs only when its variable is set:
 
 With its variable set, the container suite fails anywhere but in a container, and the NTFS suite
 when not run as root; the FAT suite runs as root. Without the variable, each skips, and
-`bats tests/` leaves the subdirectories out. To run them:
+`bats tests/` leaves the subdirectories out. To run the container suite:
 
 ```bash
 docker build --tag kernel-updater-kali ci/kali
 docker run --rm --privileged --volume "$PWD:/src:ro" kernel-updater-kali
+```
+
+Run the NTFS suite only on a machine you can spare. The NTFS and FAT suites run as root:
+
+```bash
 sudo env "PATH=$PATH" KU_NTFS=1 bats --tap tests/ntfs
 sudo env "PATH=$PATH" KU_FAT=1 bats --tap tests/fat
 ```
 
-Run the NTFS suite only on a machine you can spare. The image of `ci/system` comes from
+The image of `ci/system` comes from
 `ci/kali/Dockerfile`, pinned by digest and updated by Dependabot. For the NTFS suite `ci/system`
 installs `ntfs-3g` and `dmsetup` and loads `ntfs3`; for the FAT suite it installs `dosfstools`,
 `syslinux`, `mtools` and `dmsetup`.
@@ -298,10 +299,9 @@ A release `vX.Y.Z` holds:
   keeps out of archives: `.github/`, `.githooks/`, `ci/`, `tests/`, `CONTRIBUTING.md` and the
   editor and git settings;
 - `kernel-updater-release.json` as an asset of its own, byte for byte the archive's;
-- `SHA256SUMS`, with the SHA-256 of both;
-- GitHub's attestation that the `release` workflow built them.
+- `SHA256SUMS`, with the SHA-256 of both.
 
-`ci/release-check` runs on every build, the dry run of each pull request included. The archive
+`ci/release-check` runs on every build. The archive
 must hold every file that `install.sh --list` names in the checkout, byte for byte, and no
 other such file, with `install.sh` stored executable. `VERSION`, `share/kernel-updater/VERSION`
 and the manifest must name the release's version.

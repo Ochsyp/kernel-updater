@@ -6,13 +6,22 @@ wrong.
 
 - Every command that changes the system prints its plan and asks first.
 - `-n` shows the plan alone.
-- No message prints a disk identifier.
 - Where this page shows `VERSION` or `RELEASE`, put a kernel release, such as `uname -r` prints.
 - Where it shows `PACKAGE`, put a package name.
 
 ## Before anything
 
-Unlock and mount `/boot` with its passphrase, as for any kernel update.
+Unlock and mount `/boot` with its passphrase, as for any kernel update. Where `/etc/crypttab`
+and `/etc/fstab` have a line for `/boot`'s container and filesystem:
+
+```bash
+sudo cryptdisks_start NAME
+sudo mount /boot
+findmnt /boot
+```
+
+`NAME` is the first field of that line in `/etc/crypttab`. `cryptdisks_start` asks for the
+passphrase, and `findmnt` then shows `/boot` mounted.
 
 The passphrase stays the only way into `/boot`. Nothing in this runbook adds a key file for it
 or unlocks it automatically.
@@ -25,15 +34,17 @@ While `/boot` is not mounted:
 
 ## Routine use
 
-1. Update with `sudo apt full-upgrade`.
+1. Update with `sudo apt update`, then `sudo apt full-upgrade`.
    - The hooks refuse a kernel install while `/boot` is not mounted.
    - They check that a new kernel's initrd would boot. When that check fails, see
      [When a new kernel fails](#when-a-new-kernel-fails).
    - A new kernel moves `/boot/vmlinuz` and `/boot/initrd.img` to itself. The `.old` links move
      to the kernel they left.
    - Nothing on the stick's partition 1 changes.
-2. Reboot into "Kali GNU/Linux". It boots the new kernel. When the new kernel fails, see
-   [When a new kernel fails](#when-a-new-kernel-fails).
+2. When apt ended without an error, reboot into "Kali GNU/Linux". It boots the new kernel. When
+   the new kernel fails, see [When a new kernel fails](#when-a-new-kernel-fails). When apt ended
+   with an error, do not reboot: settle it first, as the message and the README's
+   [What can go wrong](../README.md#what-can-go-wrong) say.
 3. Run `sudo /usr/local/bin/kernel-updater check`. No item should fail.
 4. Now and then, purge what old kernels leave behind. Read the plan first, then run it:
 
@@ -55,19 +66,13 @@ purges the running kernel, or one the links in `/boot` point at. apt's own autor
 running kernel and the newest ones. It does not always keep the one `/boot/vmlinuz.old` points
 at.
 
-Purges cannot be rolled back. Read the plan of `cleanup -n` before you run `cleanup`.
-
-`cleanup` refuses until `migrate --stage finalize` is done. Until then, the legacy entries boot
-kernels by their versions, and so does a rollback of the menu stage. A purge would take those
-kernels away.
+Purges cannot be rolled back. `cleanup` refuses until `migrate --stage finalize` is done;
+[cleanup.md](cleanup.md#what-it-purges-in-short) says why.
 
 ### What the plan says
 
-Each line starts with `kernel-updater: plan:`.
-
-`cleanup --porcelain` prints the same as records on stdout:
-`STEP<TAB>ACTION<TAB>OBJECT<TAB>DETAIL`. It prints them once the run ends with 0. They name
-packages, releases and paths only.
+Each line starts with `kernel-updater: plan:`. `cleanup --porcelain` also prints the plan as
+records, as [cleanup.md, The plan](cleanup.md#the-plan) says.
 
 | Plan line | Means |
 |---|---|
@@ -177,6 +182,20 @@ Every refusal changes nothing. Settle the cause, then run `cleanup` again. It pl
 
   Leave the tree, or move or delete it by hand once you know nothing needs it.
 
+## When apt-guard refuses a grub-pc upgrade
+
+A grub-pc upgrade installs GRUB on every device that `grub-pc/install_devices` names, and can
+write over the stick's boot loader. So that answer must end up empty, and never name the stick.
+`migrate --stage system` offers to empty it.
+
+- While it names a device, run `sudo dpkg-reconfigure grub-pc` and select no device. That
+  command, too, installs GRUB on what you select. Answer yes when it asks whether to go on
+  without installing GRUB.
+- When `debconf-show` cannot read grub-pc's answers, run `sudo debconf-show grub-pc`. Its error
+  says why; settle that.
+
+Then run apt again.
+
 ## Restore or delete a quarantined tree
 
 `cleanup` moves a module tree that no package owns to
@@ -214,12 +233,7 @@ hand:
 sudo rm -r --one-file-system /var/lib/kernel-updater/quarantine/RELEASE.STAMP
 ```
 
-`install.sh --uninstall` leaves these in place:
-
-- the quarantine;
-- the baseline in `/var/lib/kernel-updater`;
-- `migrate`'s backups in `/var/backups/kernel-updater`.
-
+`install.sh --uninstall` leaves the quarantine, the baseline and `migrate`'s backups in place.
 Delete them by hand once you no longer need them.
 
 ## When a new kernel fails
@@ -272,7 +286,7 @@ The values such an entry needs also stand in `multibootusb/grub/kali.cfg` on par
 Windows can read. `/etc/kernel-updater.conf` sits on the encrypted root and cannot be read then.
 
 When the menu itself is damaged, copy back from Windows the copy of `BOOT:\multibootusb\grub`
-you keep. Step 1 of [migration.md](migration.md) made one. A copy from before the migration
+you keep. [Step 1 of migration.md](migration.md#1-back-up-the-menu-from-windows) made one. A copy from before the migration
 brings back entries that name kernel versions. Those boot only while `/boot` holds those
 kernels. Then run `sudo /usr/local/bin/kernel-updater check`. Its `tripwire` item shows what
 changed.
@@ -293,9 +307,8 @@ fallback, and it stays as it is until the new one has booted.
 1. Copy the current initrd to `/root`: `sudo cp -p /boot/initrd.img-VERSION /root/`. The copy
    holds the key files `/etc/crypttab` names. Never copy it to partition 1 or to Windows.
 2. Rebuild it: `sudo update-initramfs -u -k VERSION`.
-3. Run `sudo /usr/local/bin/kernel-updater check`. Its `initrd` item checks that the initrd
-   holds the kernel's modules, `cryptsetup`, the cryptroot configuration and the key files. It
-   warns when the initrd holds key files and group or others can read it.
+3. Run `sudo /usr/local/bin/kernel-updater check`. Its `initrd` item checks the new initrd, as
+   [commands.md, check](commands.md#check) says.
 4. Boot "Kali GNU/Linux".
 5. When it fails, boot "Kali GNU/Linux (previous kernel)" and put the copy back:
    `sudo cp -p /root/initrd.img-VERSION /boot/`.
@@ -330,7 +343,5 @@ timeout runs out. To have it start "Kali GNU/Linux" instead:
 
 ## What this runbook never suggests
 
-- A key file for `/boot`, or any other automatic unlock.
 - A conversion of `/boot`'s LUKS1 container to LUKS2 or Argon2.
-- `update-initramfs -k all`.
 - `update-grub` for the stick, whose menu MultiBootUSB's GRUB reads from partition 1.

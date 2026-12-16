@@ -30,8 +30,7 @@ The tool runs as root, from the command line and from the kernel hooks, which a 
 maintainer scripts run.
 apt-guard runs as root on every apt run that starts dpkg, and starts the tool only when the run
 touches kernel, initramfs-tools or grub-pc packages. A change merged here reaches root on the
-stick's Kali once it is installed there by hand, so the maintainer's review of each pull request is
-the gate.
+stick's Kali once it is installed there by hand.
 
 Partition 1 is FAT or NTFS, which Windows, and any user who mounts it, can change. The tool
 follows no symlink there, writes it only through its safe writer, and check's tripwire reports a
@@ -45,10 +44,11 @@ own apt sources.
 ## Data that stays private
 
 The tool reads no secrets. A real `grub.cfg` holds the stick's partition and encryption-container
-identifiers, which tie it to one physical device, so it stays out of the repository, as
+identifiers, which tie it to one physical device. The tool's messages name kinds and counts, never
+such a value. Never paste a real `grub.cfg`, `blkid` output or logs with disk identifiers into
+issues or pull requests;
 [CONTRIBUTING.md, Test data](https://github.com/Ochsyp/kernel-updater/blob/main/CONTRIBUTING.md#test-data)
-says. The tool's messages name kinds and counts, never such a value. Never paste a real
-`grub.cfg`, `blkid` output or logs with disk identifiers into issues, pull requests or commits.
+keeps them out of commits.
 
 <!-- standard:begin automated-checks -->
 ## Automated checks

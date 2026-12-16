@@ -24,13 +24,13 @@ flowchart TD
   B -->|no, NTFS| D{"deploy mode"}
   D -->|export| X
   D -->|"auto or direct, in a VM"| X
-  D -->|"auto or direct, natively"| E{"A root it may write?"}
+  D -->|"auto or direct, natively"| E{"Can it mount partition 1<br>for writing?"}
   D -->|path| F{"Does p1_path serve?"}
   E -->|yes| W
   E -->|no| X
   F -->|yes| W
   F -->|no| X
-  X --> P{"A root only root can<br>change to read from?"}
+  X --> P{"Is partition 1 mounted so that<br>only root can change it?"}
   P -->|yes| V["The files go to output_dir"]
   P -->|no| U["Asks you to unmount it<br>in the desktop; nothing changes"]
 ```
@@ -40,11 +40,13 @@ flowchart TD
    check refuses the run.
 2. On NTFS, `deploy = export` always exports.
 3. In a VM, `auto` and `direct` export, since Windows may have partition 1 mounted on the host.
-4. Natively, `auto` and `direct` write when they get a root they may write; else they export.
+4. Natively, `auto` and `direct` write when they can mount partition 1 for writing; else they
+   export.
 5. `path` writes through the share at `p1_path` while it serves; else it exports.
-6. An export, like a write, reads partition 1 only from a root only root can change. While a
-   desktop has partition 1 mounted for its user, there is none, and the run asks you to unmount
-   it there. A FAT write refuses then, since nothing may have partition 1 mounted.
+6. An export, like a write, reads partition 1 only where no user but root can change its files.
+   While a desktop has partition 1 mounted for its user, that does not hold, and the run asks you
+   to unmount it there and run again. A FAT write refuses then, since nothing may have partition
+   1 mounted.
 
 [Deploying](#deploying) gives the full rules.
 
@@ -94,14 +96,15 @@ refuses (3) and writes nothing unless all of these hold:
 - `systemd-detect-virt` names `vmware`.
 - The running kernel's command line, without `BOOT_IMAGE=`, ends a `linux` line of the stick's
   `grub.cfg` or `kali.cfg`, and none of `/boot/grub/grub.cfg`. So the menu it writes is the one
-  that booted it.
+  that booted it. check's `boot-menu` item counts these lines the same way, whatever blanks and
+  line endings the files have, and takes the hypervisor from `systemd-detect-virt`.
 - The volume was left clean. Its boot sector is not marked dirty. The FAT's entry 1 keeps the
   clean-shutdown bit, which Windows clears while it uses the volume. It also keeps the bit for no
   disk errors. This covers FAT32 and FAT16; FAT12 is refused.
 
-The plan is read through a read-only mount of its own. VMware locks and dismounts BOOT in Windows
-while the VM runs. When BOOT was taken offline in Windows beforehand, VMware cannot, and Windows
-then refuses the VM's writes. Before the first write, the run:
+The plan is read through a read-only mount of its own. VMware locks BOOT in Windows while the VM
+runs, as [migration.md](migration.md#writing-a-fat-partition-1-from-the-vm) says, with what to do
+in Windows. Before the first write, the run:
 
 - asks whether Windows no longer has BOOT, a y/N question that `--yes` does not answer;
 - checks the volume once more;
@@ -130,8 +133,8 @@ On NTFS a writer goes the same way as a reader, with these limits:
 - A mount of partition 1, or the share at `p1_path`, serves a writer only while it is mounted
   nowhere else, as mounts of one filesystem share their files. VirtualBox's automount of the share
   is such a second mount.
-- The writer gives up a mount of its own that another one joined meanwhile, or whose root shows
-  another owner than root.
+- The writer gives up a mount of its own that another one joined meanwhile, or whose top folder
+  shows another owner than root.
 
 A read-write mount of its own is never forced. It never removes the hibernation file and never
 clears the log Windows left. `ntfs3` replays that log on any read-write mount and has no option
@@ -147,15 +150,13 @@ volume as it was, so the writer takes it as it is. A dry run mounts read-only an
 
 ### Deploying
 
+The diagram and its steps above give the rules. This adds what they leave out.
+
 Without `--write-fat`, every mode exports a FAT partition 1's files. `auto` says so as info;
-`direct` and `path` warn.
+`direct` and `path` warn. In a VM, only `path` writes, through the host's share.
 
-In a VM, Windows may have partition 1 mounted on the host. So the guest never writes partition 1
-itself but for `--write-fat`. There, `deploy = auto` and `direct` export, and only `path` writes,
-through the host's share. Natively, `auto` and `direct` write directly.
-
-`auto`, natively, and `direct` fall back to an export, saying why, when they get no root they may
-write. This happens, for example:
+`auto`, natively, and `direct` fall back to an export, saying why, when they cannot mount
+partition 1 for writing. This happens, for example:
 
 - when their own read-write mount finds partition 1 hibernated, unclean or marked dirty;
 - when the kernel has no `ntfs3`.
@@ -163,10 +164,8 @@ write. This happens, for example:
 `path` falls back when `p1_path` does not serve. `export` always exports. A `p1_path` that serves
 is written as it is.
 
-What a plan reads from partition 1 to build the new files comes only from a root no user but root
-can change. It comes from `p1_path` only while the share is mounted nowhere else; otherwise it
-reads partition 1 itself. This holds for an export too. While a desktop has partition 1 mounted
-for its user, there is no such root. The tool then asks you to unmount it there and run again.
+What a plan reads from partition 1 comes from `p1_path` only while the share is mounted nowhere
+else; otherwise it reads partition 1 itself.
 
 ### The safe writer
 

@@ -81,13 +81,13 @@ Another partition 1 is never read. `--no-partition` skips all seven and leaves p
 | `boot-ext` | The ext filesystem at `/boot` has no incompatible feature the GRUB of `grub_floor` refuses. 2.02 reads `filetype`, `extent`, `flex_bg`, `meta_bg` and `64bit`, and ignores `needs_recovery` and `mmp`. 2.06 also reads `encrypt`. 2.12 also ignores `metadata_csum_seed` and `large_dir`. Fails on any other, such as `inline_data` or `casefold` |
 | `fstab-crypttab` | `/etc/fstab` and `/etc/crypttab` name devices by `UUID=` or another name that stays. Warns on kernel names such as `/dev/sdX`, and on `/dev/disk/by-path` and `/dev/disk/by-id` names. Those change with the port or in a VM |
 | `grub-pc` | The debconf answer `grub-pc/install_devices` is empty, so a grub-pc upgrade cannot write GRUB over the stick's boot loader. Fails while it names a device. Warns when `debconf-show` cannot read grub-pc's answers. Skips while debconf holds no such answer |
-| `p1-identity` | Partition 1, found from `/boot`, is the FAT or NTFS filesystem `p1_fs_uuid` names, on the disk `disk_ptuuid` names. Fails when it is another, naming the disk or partition 1 but no value. Also fails when only one of the keys is set and names another. With both keys set, also fails when partition 1 cannot be found. Otherwise skips while either key is not set |
+| `p1-identity` | Partition 1, found from `/boot`, and its disk are the ones `p1_fs_uuid` and `disk_ptuuid` name. Fails when either differs, naming which but no value, or when both keys are set and partition 1 cannot be found. Skips while a key is not set and the other does not differ |
 | `grub-version` | The stick's GRUB is at least as new as `grub_floor`. Otherwise lint and check would trust features it lacks. `multibootusb/grub/i386-pc/normal.mod` holds its version. Fails when it is older. Warns when its version is unknown. Names the higher floor a newer GRUB allows |
 | `tripwire` | The stick's boot code, as [baseline](#baseline) lists it, matches the baseline `kernel-updater baseline` recorded. Fails naming what changed, is new or is missing. Warns while no baseline is stored |
 | `deployed` | The files exported to `output_dir` match those on partition 1, as its `SHA256SUMS` lists them. Fails naming each one that differs or is missing. Also fails when its `SHA256SUMS` is damaged. Skips while nothing was exported. Copy the export only when you have not yet. Copied again after the stick changed, it would undo that change |
 | `kali-cfg` | `multibootusb/grub/kali.cfg` passes `lint` with the stick's own command and module lists. The menu stage of `migrate` writes this file. Fails on errors, and when it or a directory on its way is a symlink. Warns on warnings. Skips while the file does not exist |
 | `kali-menu` | `grub.cfg` holds the block `migrate` writes, which sources `kali.cfg`, and `kali.cfg` exists. Skips while neither is there, as before the migration. Warns while the legacy Kali entries remain, until `migrate --stage finalize`. Fails when only one of the block and `kali.cfg` is there. One case is after a rollback of the menu stage, until `kali.cfg` is deleted or the stage runs again. Also fails when `grub.cfg` or a directory on its way is a symlink |
-| `boot-menu` | Which menu booted the running kernel, and which hypervisor runs this system, as `systemd-detect-virt` names it (`none` on bare metal). It counts the `linux` lines that end with the kernel's command line, as GRUB passed it without `BOOT_IMAGE=`. It counts them in the stick's `grub.cfg` and `kali.cfg` and in this system's `/boot/grub/grub.cfg`, whatever blanks and line endings they have. Only reports, so it is `ok`. Skips when `/proc/cmdline` holds nothing beside `BOOT_IMAGE=`, or when a file of the stick's menu cannot be read or is a symlink. `migrate --write-fat` writes a FAT partition 1 only when this item says that the stick's menu booted it |
+| `boot-menu` | Says which menu booted the running kernel, and which hypervisor runs this system (`none` on bare metal). It looks for the kernel's command line in the stick's `grub.cfg` and `kali.cfg` and in `/boot/grub/grub.cfg`, as [internals.md, Writing FAT](internals.md#writing-fat) says. Only reports, so it is `ok`. Skips when the command line holds nothing beside `BOOT_IMAGE=`, or when a file of the stick's menu cannot be read or is a symlink. `migrate --write-fat` writes FAT only when this item says the stick's menu booted the kernel |
 
 Results go to stdout as aligned `STATUS ITEM DETAIL` lines, or with `--porcelain` as
 `ITEM<TAB>STATUS<TAB>DETAIL`. A summary goes to stderr. Details name kinds and counts. `check`
@@ -190,7 +190,6 @@ that may name a device, a UUID, a label or a key file shows as `NAME=<value>`.
   found (66).
 - A key the file sets to another value exits 78, naming the key.
 - The file is written through a temporary file renamed over it. It keeps every other line.
-- Setting `boot_fs_uuid` arms the hooks.
 
 **`system`** needs `detect` done, with the five keys it fills set (3 otherwise). It needs `/boot`
 mounted with a LUKS header that can be read (66), and the `/boot` and LUKS container the
@@ -200,8 +199,8 @@ configuration names (78). It refuses (3) when:
 - `/etc/kernel-img.conf` is a symlink;
 - no installed kernel would boot, that is, has a non-empty `vmlinuz` and an initrd that passes
   the postinst check;
-- only one would, while `/boot` holds another kernel's image, from which `linux-update-symlinks`
-  would take the `.old` links;
+- only one installed kernel would boot, and `/boot` also holds the image of one that would not:
+  the `.old` links would then point at that one;
 - one of the four link names in `/boot` is no symlink.
 
 Then it:
@@ -268,19 +267,10 @@ would change something, because the later plans build on it. `finalize` never ru
 ### Writing partition 1
 
 `--write-fat` lets this run write a FAT partition 1. Every run without it exports instead. With
-it, the run writes only as [internals.md, Writing FAT](internals.md#writing-fat) says, and only
-when all of these hold:
-
-- `deploy` is `auto` or `direct`;
-- nothing has partition 1 mounted;
-- it runs under VMware;
-- the stick's menu booted the running kernel;
-- the volume was left clean;
-- you answer `y` to its question whether Windows no longer has BOOT. `--yes` does not answer
-  this question.
-
-Otherwise it refuses (3), or exits 10 on any other answer, and writes nothing. On NTFS it
-changes nothing and says so.
+it, the run writes only when every check of [internals.md, Writing FAT](internals.md#writing-fat)
+holds, and you answer `y` to its question whether Windows no longer has BOOT. `--yes` does not
+answer this question. Otherwise it refuses (3), or exits 10 on any other answer, and writes
+nothing. On NTFS it changes nothing and says so.
 [migration.md](migration.md#writing-a-fat-partition-1-from-the-vm) lists what to do in Windows
 before and after.
 
@@ -327,23 +317,9 @@ another run than the newest. The rollback:
 - puts back `kali.cfg` for a run of `menu` that wrote it alone;
 - then renames the directory to `STAMP.rolled-back`.
 
-These stay: the links in `/boot`, grub-pc's answer as `system` left it, and `kali.cfg` after a
-`menu` run.
-
-When `grub.cfg` changed after the run wrote it, for example when MultiBootUSB added an ISO, the
-plan and the question say that the rollback drops those changes.
-
 In export mode a rollback exports the file even when the stick holds it already. That way
-`output_dir` stops holding the stage's own export.
-
-The rollback of `menu` refuses (3) once `/boot` holds none of the kernels the old Kali entries
-boot. The rollback of a `system` run refuses (3) in one case, when both hold:
-
-- the `kernel-img.conf` it puts back would stop linux-base from keeping the links in `/boot`;
-- partition 1's `grub.cfg` still sources `kali.cfg`.
-
-This is the case, for example, before Windows copied the `grub.cfg` that a
-rollback of `menu` exported.
+`output_dir` stops holding the stage's own export. What each stage's rollback leaves, and when
+it refuses, is in [migration.md, Rolling back](migration.md#rolling-back).
 
 ## Configuration
 
@@ -351,7 +327,8 @@ rollback of `menu` exported.
 
 - The file is parsed, never sourced.
 - A key the tool does not know is ignored with a warning.
-- A bad line or value, and a key set twice, exit 78.
+- A bad line or value, and a key set twice, exit 78. The hooks stop too, armed or not, and
+  with them apt.
 - When the tool runs as root, the file must be owned by root and not writable by group or others.
 
 `examples/kernel-updater.conf` lists the keys. Every key is optional; a command that needs one
@@ -372,29 +349,31 @@ says so in its section.
 | `root_device` | What the entries of `kali.cfg` pass the kernel as `root=`: an absolute device path, such as `/dev/mapper/kali--vg-root`, or `UUID=` and a UUID. `migrate --stage detect` sets it from the running kernel's command line |
 | `menu_variants` | The entries `kali.cfg` gets, comma-separated, in order. `default` comes first and must be there, then any of `failsafe`, `live` and `forensic`. The default is `default,failsafe`. `live` and `forensic` boot through overlayroot; [migrate](#the-stages)'s menu stage says when it refuses them. Where the overlay comes up read-only and the login fails, `contrib/initramfs/overlayroot-rw` mounts it read-write ([migration.md](migration.md#live-and-forensic-mode)) |
 | `previous_variants` | The variants that also get an entry for the previous kernel, which boots `/vmlinuz.old` and `/initrd.img.old`. It is a comma-separated part of `menu_variants`. The default is `default,failsafe`. Unless this key is set, a variant of that default which `menu_variants` lacks is left out |
-| `quarantine_days` | Whole days a module tree stays in `cleanup`'s quarantine: 0 to 999, without a leading zero, and 30 by default; 0 keeps every tree until you delete it. See [cleanup.md](cleanup.md#the-quarantine) |
+| `quarantine_days` | Whole days a module tree stays in `cleanup`'s quarantine: 0 to 999, without a leading zero, and 30 by default; 0 keeps every tree until you delete it. See [cleanup.md](cleanup.md#expiry) |
 
 The UUIDs of `/boot` are written in the 8-4-4-4-12 hex form, in either case, and are kept lower
 case. Paths lose their trailing slashes. Lists of variants lose the blanks around their commas.
 
 ### Arm the hooks by hand
 
-`migrate --stage detect` arms the hooks. To arm them yourself, mount `/boot`, copy the example
-config from the unpacked release, and set `boot_fs_uuid` in it to the UUID that `findmnt` prints.
-`v` is the release's version, as in the README's install commands:
+`migrate --stage detect` arms the hooks. To arm them yourself, mount `/boot` and set
+`boot_fs_uuid` in `/etc/kernel-updater.conf` to the UUID that `findmnt -n -o UUID /boot` prints.
+A bad line in that file stops apt with 78, so edit it with care.
+
+When the file does not exist yet, start from the example config. Run this in the folder that
+holds the unpacked release, with `v` set to its version as in the README's install commands. It
+replaces the file, so never run it once `detect` has filled the file in:
 
 ```bash
 sudo install -m 0644 "kernel-updater-$v/examples/kernel-updater.conf" /etc/kernel-updater.conf
-findmnt -n -o UUID /boot
 ```
 
 Then `sudo /usr/local/bin/kernel-updater check` should report `boot-identity` as `ok`.
 
 To have `check` make sure that partition 1 is the stick's, set `disk_ptuuid` and `p1_fs_uuid`.
-They are the PTUUID of the stick and the UUID of its partition labelled BOOT. Then record the
-baseline of its boot code:
+They are the PTUUID of the stick and the UUID of its partition labelled BOOT, as
+`sudo lsblk -o NAME,LABEL,PTUUID,UUID` prints them. Then record the baseline of its boot code:
 
 ```bash
-sudo lsblk -o NAME,LABEL,PTUUID,UUID
 sudo /usr/local/bin/kernel-updater baseline
 ```

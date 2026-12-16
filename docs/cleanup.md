@@ -53,8 +53,8 @@ It runs as root (77) under the tool's lock (75), a dry run too. It first checks 
 - Check's `kernels` item must pass (3). So no kernel package is stuck between states, and the
   running kernel is installed.
 - No interrupted dpkg run may wait for `dpkg --configure -a` (3).
-- Check's `kali-menu` item must be `ok`. It is read read-only from a partition 1 whose files
-  no user but root can change. It reads it before the question and again after it. It
+- Check's `kali-menu` item must be `ok`. cleanup checks it before the question and again after
+  it. It reads partition 1 read-only, and only where no user but root can change the files. It
   exits:
   - 3 while the item is not `ok`, naming an export that waits to be copied;
   - 3 also while an export, for example from a rollback in a VM, waits to bring back entries
@@ -90,14 +90,14 @@ Debug builds, and the headers and build tools an ABI's kernels share, are only l
 From what apt's autoremove names, as its simulation of `apt-get autoremove --purge` shows, it
 purges the versioned kernel packages of releases it does not keep, shared headers and build
 tools included. It skips held ones. Debug builds and anything else, metapackages included,
-are only listed. apt never names an old kernel marked manual. The plan lists such a kernel
-with the hint `apt-mark auto PACKAGE`.
+are only listed. apt never names an old kernel marked manual; the runbook's
+[Old kernels marked manual](runbook.md#old-kernels-marked-manual) says what to do.
 
 ## The purge
 
-**Only the planned set.** A simulation of the purge, with the options of the real one, must run,
-remove exactly the planned packages and install or configure none. Otherwise it refuses with 3 and
-names what apt would also remove, or would not. Examples are a metapackage, or a DKMS package that
+**Only the planned set.** cleanup first simulates the purge with the same options. It goes on only
+if apt would remove exactly the planned packages, and install or configure nothing. Otherwise it
+refuses with 3 and names what apt would also remove, or would not. Examples are a metapackage, or a DKMS package that
 depends on an old kernel's headers.
 
 After the question it plans and simulates again. It also checks anew the locks, dpkg's status,
@@ -163,9 +163,7 @@ A tree is also only listed, so that no tree is ever copied, when any of these ho
 - `mv` is older than coreutils 9.2, the first with `--no-copy`;
 - a user other than root can change the directory that holds the quarantine.
 
-`sudo mv -T ENTRY/tree PATH` moves a tree back while nothing is at `PATH`. `PATH` is the path
-`origin` names. A tree that no package owns then goes into the quarantine again on the next
-run. [runbook.md](runbook.md#restore-or-delete-a-quarantined-tree) has the steps.
+To restore a tree, see [runbook.md](runbook.md#restore-or-delete-a-quarantined-tree).
 
 ## Expiry
 
