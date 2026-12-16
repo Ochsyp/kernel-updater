@@ -1,5 +1,7 @@
 # Migrating the stick's Kali entries
 
+<!-- doc-check: runbook -->
+
 This is the walkthrough for the one-time switch that `kernel-updater migrate` makes:
 
 - from Kali entries that name a kernel version, which every kernel update breaks;
@@ -18,6 +20,38 @@ Every command prints its plan and asks before it changes anything. `-n` shows th
 
 No message prints an identifier. Where this page shows `<boot_luks_uuid>` and the like, read
 the value in `/etc/kernel-updater.conf`.
+
+## Map
+
+The [README](../README.md#migrate-once) shows the same steps as a diagram.
+
+| Step | Where | Done when |
+|---|---|---|
+| [1. Back up the menu](#1-back-up-the-menu-from-windows) | Windows | the copy of `BOOT:\multibootusb\grub` is in a safe place |
+| [2. Leave the stick clean](#2-let-windows-leave-the-stick-clean) | Windows | Fast Startup is off and the stick is ejected |
+| [3. Install](#3-install-kernel-updater) | Kali | `sha256sum` printed `OK` and `install.sh` ended |
+| [4. Detect](#4-detect-the-identity) | Kali | `/etc/kernel-updater.conf` holds the values |
+| [5. Check](#5-check-the-system) | Kali | no item fails but `grub-pc` |
+| [6. Links](#6-configure-the-kernel-links) | Kali | the system stage ended with exit 0 |
+| [7. Test the links](#7-test-both-pairs-of-links-at-the-grub-prompt) | GRUB prompt, natively and in the VM | each `linux` and `initrd` returned without a message |
+| [8. New menu](#8-write-the-new-menu) | Kali, natively; or the VM with `--write-fat` or `deploy = path`; or Windows for an export | `kali.cfg` and the new `grub.cfg` are on the stick |
+| [9. Boot](#9-boot-the-new-entries) | natively and in the VM | each new entry boots |
+| [10. Finalize](#10-remove-the-legacy-entries) | Kali | the legacy entries are gone |
+| [11. Baseline](#11-record-the-baseline) | Kali | `check` shows no failed item |
+
+Progress, to tick off as you go:
+
+- [ ] 1. Back up the menu
+- [ ] 2. Leave the stick clean
+- [ ] 3. Install
+- [ ] 4. Detect
+- [ ] 5. Check
+- [ ] 6. Links
+- [ ] 7. Test the links, natively and in the VM
+- [ ] 8. New menu
+- [ ] 9. Boot the new entries, natively and in the VM
+- [ ] 10. Finalize
+- [ ] 11. Baseline
 
 ## 1. Back up the menu from Windows
 
@@ -389,8 +423,13 @@ C. In Kali, see the plan first. This writes nothing:
 sudo /usr/local/bin/kernel-updater migrate --stage menu --write-fat -n
 ```
 
-It worked when it prints `info: --write-fat: VMware, the stick's menu booted the running kernel,
-and partition 1 was unmounted cleanly` and the plan. A line that starts with `refusing to write
+It worked when it prints the plan and this line:
+
+```text
+info: --write-fat: VMware, the stick's menu booted the running kernel, and partition 1 was unmounted cleanly
+```
+
+A line that starts with `refusing to write
 the FAT partition 1:` says which check failed and what to do.
 `sudo /usr/local/bin/kernel-updater check` shows in its `boot-menu` item which menu booted the
 kernel.

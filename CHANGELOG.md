@@ -29,6 +29,8 @@ Each version is the GitHub release `vX.Y.Z`.
   and the Windows tests copy the scripts with `cp -R`. A new test checks that `migrate --stage
   menu` leaves nothing in `/run`.
 - Repository standard 2.1.0: the copies and blocks of this release.
+- The README follows the standard's order, with diagrams of an update and of `migrate`. Each
+  command's details moved to docs/commands.md, docs/cleanup.md and docs/internals.md.
 
 ## [1.0.1] - 2026-11-29
 

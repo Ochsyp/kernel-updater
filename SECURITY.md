@@ -11,16 +11,23 @@ then **Report a vulnerability**. Do not open a public issue.
 
 ## Trust model
 
-The tool removes kernel packages and edits the stick's boot menu, so review every change before it
-reaches a stick, and keep a copy of the stick's `multibootusb/grub` folder before a release that
-changes the menu. It trusts root's own files: its configuration, which must be root's and writable
-by no one else, and the paths it writes, which no user but root may be able to change. It refuses a
-symlink on its way and settings taken from the environment, but for the test seams that only
-`KU_TEST=1` opens.
+The tool removes kernel packages and edits the stick's boot menu. So:
+
+- review every change before it reaches a stick;
+- keep a copy of the stick's `multibootusb/grub` folder before a release that changes the menu.
+
+It trusts root's own files:
+
+- its configuration, which must be root's and writable by no one else;
+- the paths it writes, which no user but root may be able to change.
+
+It refuses a symlink on its way. It refuses settings taken from the environment, but for the test
+seams that only `KU_TEST=1` opens.
 
 ## Known exposure
 
-The tool runs as root, from the command line and from the kernel hooks on every kernel install.
+The tool runs as root, from the command line and from the kernel hooks, which a kernel package's
+maintainer scripts run.
 apt-guard runs as root on every apt run that starts dpkg, and starts the tool only when the run
 touches kernel, initramfs-tools or grub-pc packages. A change merged here reaches root on the
 stick's Kali once it is installed there by hand, so the maintainer's review of each pull request is
