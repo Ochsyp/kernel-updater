@@ -59,4 +59,4 @@ if ($id) {
     Write-Host ('Windows does not say which disk BOOT is on, so the copy names no stick; step E ' +
         'then asks you to check that it is this stick''s.')
 }
-Write-Host 'The copy matches the stick. Next: start the VM through the launcher.'
+Write-Host 'The copy matches the stick. Next: start the VM.'

@@ -81,11 +81,11 @@ nothing is written or exported.
 
 ## 3. Install kernel-updater
 
+Already installed? Go to step 4.
+
 In Kali, in a new empty folder, install the newest release. Set `v` to its version as the
 [releases page](https://github.com/Ochsyp/kernel-updater/releases) shows it, without the
 leading `v`:
-
-Already installed? Go to step 4.
 
 ```bash
 v=1.0.1
@@ -94,8 +94,17 @@ curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-`sha256sum` must print `kernel-updater-X.Y.Z.tar.gz: OK`; stop when it does not. Only then
-unpack and install:
+`sha256sum` must print `kernel-updater-X.Y.Z.tar.gz: OK`; stop when it does not.
+
+`SHA256SUMS` comes from the same release, so it shows that the archive is whole, not who built
+it. Optionally, check that GitHub Actions built it from this repository. This needs the GitHub
+CLI `gh`, signed in to any GitHub account:
+
+```bash
+gh attestation verify "kernel-updater-$v.tar.gz" -R Ochsyp/kernel-updater
+```
+
+Stop when it reports a failure. Only then unpack and install:
 
 ```bash
 tar -xzf "kernel-updater-$v.tar.gz"
@@ -126,8 +135,10 @@ The stage appends these values to `/etc/kernel-updater.conf`:
 Setting `boot_fs_uuid` arms the hooks.
 
 When the file already sets one of these keys to another value, the stage stops with exit 78
-and names the key. Correct or remove that line. Until the file is right, every command stops with
-78, and so do the hooks, which then stop apt.
+and names the key. Correct or remove that line. Until then, a wrong `boot_fs_uuid` or
+`boot_luks_uuid` stops `cleanup` and the system and menu stages with 78, and fails check's
+`boot-identity`. A wrong `boot_fs_uuid` also makes the hooks and apt-guard refuse kernel changes.
+A wrong `disk_ptuuid` or `p1_fs_uuid` fails check's `p1-identity`.
 
 Read the values in the file. If you like, compare them with `sudo lsblk -o
 NAME,LABEL,PTUUID,UUID` and `cat /proc/cmdline`.
@@ -302,12 +313,17 @@ Never mount the stick's BOOT in Kali for it.
 `output_dir` is root's alone, so the copy needs `sudo`. With the default `output_dir`, and `DEST`
 the mount point of the second stick or of the shared folder, in Kali:
 
+`kernel-updater-export` must not exist in `DEST` yet. Into an existing one, `cp -r` would put the
+export in a subfolder, and the old export would pass the check. So the first line stops the
+copy while the folder exists; delete the old one first.
+
 ```bash
-sudo cp -r /root/kernel-updater/out "DEST/kernel-updater-export"
-cd "DEST/kernel-updater-export" && sha256sum -c SHA256SUMS
+sudo test ! -e "DEST/kernel-updater-export" &&
+  sudo cp -r /root/kernel-updater/out "DEST/kernel-updater-export" &&
+  cd "DEST/kernel-updater-export" && sha256sum -c SHA256SUMS
 ```
 
-`kernel-updater-export` must not exist in `DEST` yet. `sha256sum` must print `OK` for each file.
+`sha256sum` must print `OK` for each file.
 The folder holds the files for BOOT, their `SHA256SUMS` and `DEPLOY.txt`.
 
 In Windows, copy only the files `DEPLOY.txt` lists, in its order, from that folder into
@@ -358,13 +374,12 @@ administrator, in a new empty folder, set `$v` to the version you installed in K
 $v = '1.0.1'
 curl.exe -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/kernel-updater-$v.tar.gz"
 curl.exe -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256SUMS"
-(Get-FileHash "kernel-updater-$v.tar.gz" -Algorithm SHA256).Hash -eq ((Select-String -Path SHA256SUMS -Pattern "  kernel-updater-$v.tar.gz$").Line -split '  ')[0]
-tar -xzf "kernel-updater-$v.tar.gz"
-Set-Location "kernel-updater-$v"
+$want = ((Select-String -Path SHA256SUMS -Pattern "  kernel-updater-$v.tar.gz$").Line -split '  ')[0]
+if ($want -and (Get-FileHash "kernel-updater-$v.tar.gz" -Algorithm SHA256).Hash -eq $want) { tar -xzf "kernel-updater-$v.tar.gz"; Set-Location "kernel-updater-$v" } else { Write-Error 'The archive does not match SHA256SUMS: do not use it' }
 ```
 
-The comparison must print `True`; stop when it prints `False`. `curl.exe` and `tar` come with
-Windows 10 and 11.
+The last line unpacks the archive only when its SHA-256 matches `SHA256SUMS`. Otherwise it
+prints an error and unpacks nothing. `curl.exe` and `tar` come with Windows 10 and 11.
 
 If the archive came through a web browser instead, Windows marks it as downloaded from the
 internet, and the scripts unpacked from it may carry the mark too. PowerShell's
@@ -481,11 +496,11 @@ sudo /usr/local/bin/kernel-updater migrate --stage menu --write-fat -n
 It worked when it prints the plan and this line:
 
 ```text
-info: --write-fat: VMware, the stick's menu booted the running kernel, and partition 1 was unmounted cleanly
+kernel-updater: info: --write-fat: VMware, the stick's menu booted the running kernel, and partition 1 was unmounted cleanly
 ```
 
-A line that starts with `refusing to write
-the FAT partition 1:` says which check failed and what to do.
+A line that starts with `kernel-updater: error: refusing to write the FAT partition 1:` says
+which check failed and what to do.
 `sudo /usr/local/bin/kernel-updater check` shows in its `boot-menu` item which menu booted the
 kernel.
 
@@ -500,8 +515,8 @@ step B (stick-b-check-boot.ps1) must say 'BOOT can be opened: no' while this VM 
 `--yes` does not answer. Give that second answer only once step B said `no`, or by hand printed
 `False`.
 
-It worked when it prints `info: wrote multibootusb/grub/kali.cfg` and
-`info: wrote multibootusb/grub/grub.cfg; the old one is kept as ...`, and exits 0, as `echo $?`
+It worked when it prints `kernel-updater: info: wrote multibootusb/grub/kali.cfg` and
+`kernel-updater: info: wrote multibootusb/grub/grub.cfg; the old one is kept as ...`, and exits 0, as `echo $?`
 shows.
 
 For finalize, the second write, use `--stage finalize`. For a rollback, use

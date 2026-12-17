@@ -41,9 +41,10 @@ While `/boot` is not mounted:
    - A new kernel moves `/boot/vmlinuz` and `/boot/initrd.img` to itself. The `.old` links move
      to the kernel they left.
    - Nothing on the stick's partition 1 changes.
-2. When apt ended without an error, reboot into "Kali GNU/Linux". It boots the new kernel. When
-   the new kernel fails, see [When a new kernel fails](#when-a-new-kernel-fails). When apt ended
-   with an error, do not reboot: settle it first, as the message and the README's
+2. When apt ended without an error, and kernel-updater's hook printed no warning, reboot into
+   "Kali GNU/Linux". It boots the new kernel. When the new kernel fails, see
+   [When a new kernel fails](#when-a-new-kernel-fails). When apt ended with an error, or the hook
+   warned, do not reboot: settle it first, as the message and the README's
    [What can go wrong](../README.md#what-can-go-wrong) say.
 3. Run `sudo /usr/local/bin/kernel-updater check`. No item should fail.
 4. Now and then, purge what old kernels leave behind. Read the plan first, then run it:
@@ -213,15 +214,19 @@ sudo cat /var/lib/kernel-updater/quarantine/RELEASE.STAMP/origin
 ```
 
 To restore a tree, move it back to the path `origin` names, here `/usr/lib/modules/RELEASE`. Do
-this only while nothing is at that path. Then remove what is left of the entry. Remove `seen`
-only when it is there:
+this only while nothing is at that path. Then remove what is left of the entry. Each line runs
+only when the one before it worked, so a refused move removes nothing:
 
 ```bash
-sudo mv -T /var/lib/kernel-updater/quarantine/RELEASE.STAMP/tree /usr/lib/modules/RELEASE
-sudo rm /var/lib/kernel-updater/quarantine/RELEASE.STAMP/origin
-sudo rm /var/lib/kernel-updater/quarantine/RELEASE.STAMP/seen
-sudo rmdir /var/lib/kernel-updater/quarantine/RELEASE.STAMP
+sudo test ! -e /usr/lib/modules/RELEASE &&
+  sudo mv -T /var/lib/kernel-updater/quarantine/RELEASE.STAMP/tree /usr/lib/modules/RELEASE &&
+  sudo rm /var/lib/kernel-updater/quarantine/RELEASE.STAMP/origin &&
+  sudo rm -f /var/lib/kernel-updater/quarantine/RELEASE.STAMP/seen &&
+  sudo rmdir /var/lib/kernel-updater/quarantine/RELEASE.STAMP
 ```
+
+It prints nothing either way. It worked when `sudo ls /usr/lib/modules/RELEASE` lists the tree
+and `sudo ls /var/lib/kernel-updater/quarantine` no longer lists `RELEASE.STAMP`.
 
 A restored tree that no package owns goes into the quarantine again on the next `cleanup` run.
 Install the kernel it belongs to first, or run `cleanup --no-modules` meanwhile.
@@ -304,12 +309,16 @@ Rebuild the initrd of the kernel `/boot/vmlinuz` points at, and of no other.
 `readlink /boot/vmlinuz` names that kernel. Never use `-k all`. The `.old` kernel's initrd is the
 fallback, and it stays as it is until the new one has booted.
 
-1. Copy the current initrd to `/root`: `sudo cp -p /boot/initrd.img-VERSION /root/`. The copy
-   holds the key files `/etc/crypttab` names. Never copy it to partition 1 or to Windows.
+1. Copy the current initrd to `/root`, but only while no copy is there:
+   `sudo test ! -e /root/initrd.img-VERSION && sudo cp -p /boot/initrd.img-VERSION /root/`.
+   An older copy may be the only initrd that boots, so never overwrite it. When one is there, the
+   line prints nothing and copies nothing: keep that copy, as step 5 puts it back. The copy holds
+   the key files `/etc/crypttab` names. Never copy it to partition 1 or to Windows.
 2. Rebuild it: `sudo update-initramfs -u -k VERSION`.
 3. Run `sudo /usr/local/bin/kernel-updater check`. Its `initrd` item checks the new initrd, as
    [commands.md, check](commands.md#check) says.
-4. Boot "Kali GNU/Linux".
+4. Only when that item is `ok`, boot "Kali GNU/Linux". Otherwise put the copy back, as step 5
+   says, without a reboot.
 5. When it fails, boot "Kali GNU/Linux (previous kernel)" and put the copy back:
    `sudo cp -p /root/initrd.img-VERSION /boot/`.
 6. Once the new initrd has booted, delete the copy: `sudo rm /root/initrd.img-VERSION`.
