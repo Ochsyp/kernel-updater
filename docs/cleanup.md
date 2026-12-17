@@ -87,10 +87,10 @@ images, binaries, modules, bases and headers of releases it does not keep. It sk
 
 Debug builds, and the headers and build tools an ABI's kernels share, are only listed.
 
-From what apt's autoremove names, as its simulation of `apt-get autoremove --purge` shows, it
-purges the versioned kernel packages of releases it does not keep, shared headers and build
-tools included. It skips held ones, and ones dpkg does not list as installed. Debug builds
-and anything else, metapackages included, are only listed. apt never names an old kernel marked manual; the runbook's
+From what apt's autoremove names, as its simulation of `apt-get autoremove --purge` shows, it purges
+the versioned kernel packages of releases it does not keep, shared headers and build tools included.
+It skips held ones, and ones dpkg does not list as installed. Debug builds and anything else,
+metapackages included, are only listed. apt never names an old kernel marked manual; the runbook's
 [Old kernels marked manual](runbook.md#old-kernels-marked-manual) says what to do.
 
 ## The purge

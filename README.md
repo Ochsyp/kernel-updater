@@ -114,10 +114,10 @@ Run apt with `/boot` unlocked and mounted. The preinst hook also guards a `dpkg 
 
 ## Use it
 
-Three commands change the system: `baseline`, `migrate` and `cleanup`. Each runs as root under
-the tool's lock and prints a plan. It asks before it carries it out (`--yes` answers; a declined
-question exits 10), and changes nothing with `--dry-run`. Name the tool by its full path, `sudo /usr/local/bin/kernel-updater`, since sudo's
-`secure_path` may lack `/usr/local/bin`.
+Three commands change the system: `baseline`, `migrate` and `cleanup`. Each runs as root under the
+tool's lock and prints a plan. It asks before it carries it out (`--yes` answers; a declined
+question exits 10), and changes nothing with `--dry-run`. Name the tool by its full path,
+`sudo /usr/local/bin/kernel-updater`, since sudo's `secure_path` may lack `/usr/local/bin`.
 
 ### Migrate once
 
@@ -165,8 +165,8 @@ sudo /usr/local/bin/kernel-updater cleanup -n
 sudo /usr/local/bin/kernel-updater cleanup
 ```
 
-[docs/runbook.md](docs/runbook.md) says what its plan means and what to do when it refuses; [docs/cleanup.md](docs/cleanup.md) has
-every rule: what it keeps, purges and quarantines, and why.
+[docs/runbook.md](docs/runbook.md) says what its plan means and what to do when it refuses;
+[docs/cleanup.md](docs/cleanup.md) has every rule: what it keeps, purges and quarantines, and why.
 
 ### Check that it works
 

@@ -321,7 +321,7 @@ another run than the newest. The rollback:
 
 - refuses (3) a backup that does not match its `MANIFEST` or holds anything else;
 - puts back what that run changed, from the backup;
-- in export mode exports what it puts back, even when the stick holds it already, so that
+- in export mode exports a file of partition 1 it puts back, even when the stick holds it, so that
   `output_dir` no longer holds the stage's own export;
 - then renames the directory to `STAMP.rolled-back`.
 

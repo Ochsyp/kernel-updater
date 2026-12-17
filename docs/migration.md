@@ -53,8 +53,9 @@ In Windows:
 - Eject the stick before you boot from it natively. Before a boot in the VM, leave it plugged
   in: VMware takes BOOT from Windows then.
 
-Otherwise kernel-updater exports the files instead of writing them, or with `--write-fat`
-refuses, as [internals.md, Partition 1](internals.md#partition-1) says.
+When Windows hibernated the volume, kept it in its cache or left it unclean, kernel-updater exports
+the files instead of writing them, or with `--write-fat` refuses.
+[internals.md, Partition 1](internals.md#partition-1) says when.
 
 ## 3. Install kernel-updater
 
@@ -206,8 +207,8 @@ reports that change until step 11 records it.
 
 The stage may export the files to `output_dir` instead, as
 [internals.md, Partition 1](internals.md#partition-1) says when. Then carry the export to Windows
-and copy it to the stick, as [the next section](#carrying-an-export-to-windows) shows. Until step 11, check's `tripwire` fails
-for the two files when a baseline is stored.
+and copy it to the stick, as [the next section](#carrying-an-export-to-windows) shows. Until
+step 11, check's `tripwire` fails for the two files when a baseline is stored.
 
 ### Carrying an export to Windows
 

@@ -198,9 +198,9 @@ When a step fails or the run is cut short:
   beside it under its aside name.
 
 Given several files, it runs the checks of every file before it writes the first. So a check that
-fails, with 75 or 3 as above, stops it before anything is written. One check waits for each
-file's own turn: whether its backup name is already taken in the same second. A later failure, a file that changed meanwhile
-included, exits 4 and names the files it wrote.
+fails, with 75 or 3 as above, stops it before anything is written. One check waits for each file's
+own turn: whether its backup name is already taken in the same second. A later failure, a file that
+changed meanwhile included, exits 4 and names the files it wrote.
 
 `migrate` reads what it builds on with `ku_deploy_read`, which follows no symlink either. A
 symlink on partition 1 could lead root to a file such as the LUKS key. `migrate` records in the
