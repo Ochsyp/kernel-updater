@@ -12,26 +12,30 @@ Each version is the GitHub release `vX.Y.Z`.
 - The privacy check lets through one ISO 9660 date in the old versions of a lint test. Its fields
   have the shape of a hardware address, which made the weekly scan of the whole history fail.
 - CONTRIBUTING.md, Test data, names that one exemption.
-- README, CONTRIBUTING and SECURITY say each thing once where they can: README's Testing section
-  moved to CONTRIBUTING, Checks, and long rows and paragraphs that retold another section point to
-  it. A guard, a condition or a warning stays where the reader acts. Three sentences that
-  contradicted others now agree with them: the kernel hooks run from a kernel package's maintainer
-  scripts, the guest writes partition 1 itself with `--write-fat`, and the quarantine's days count
-  from the first `cleanup` run that went ahead.
-- README's indexes name a thing in one clause and link to its section: the overview, the commands
-  and exit-code tables, the settings table and the list of tools. What only a row said moved into
-  its section, such as the exit codes of `lint`, of the postinst hook and of a rollback without a
-  backup.
+- README, CONTRIBUTING and SECURITY say each thing once where they can. README's Testing section
+  moved to CONTRIBUTING, Checks. Rows and paragraphs that retold another section point to it.
+- A guard, a condition or a warning stays where the reader acts.
+- Two sentences now agree with the rest: the kernel hooks run from a kernel package's maintainer
+  scripts, and the guest writes partition 1 itself with `--write-fat`.
+- The quarantine's days count from the first `cleanup` run that went ahead, as the rest says.
+- README's indexes name a thing in one clause and link to its section. That holds for the
+  overview, the commands and exit-code tables, the settings table and the list of tools.
+- What only a row said moved into its section, such as the exit codes of `lint`, of the postinst
+  hook and of a rollback without a backup.
 - Repository standard 1.5.0: the copies and blocks of this release. The Kali image's Dependabot
   entry no longer waits 7 days, as the standard sets no cooldown.
-- The scripts and tests pass ShellCheck 0.12.0, which the repository standard will pin next:
-  `migrate`'s exit trap names its private directory with `${KU_MG_TMP:?}` before it empties it,
-  and the Windows tests copy the scripts with `cp -R`. A new test checks that `migrate --stage
-  menu` leaves nothing in `/run`.
+- The scripts and tests pass ShellCheck 0.12.0, which the repository standard will pin next.
+  `migrate`'s exit trap names its private directory with `${KU_MG_TMP:?}` before it empties it.
+- The Windows tests copy the scripts with `cp -R`. A new test checks that `migrate --stage menu`
+  leaves nothing in `/run`.
 - Repository standard 2.1.0: the copies and blocks of this release.
 - The README follows the standard's order, with diagrams of an update and of `migrate`. Each
   command's details moved to docs/commands.md, docs/cleanup.md and docs/internals.md.
 - Repository standard 2.2.1: the copies and blocks of this release.
+- The guides say each thing once. Where two places said the same, one says it and the others
+  link there; a warning or a command stays where the reader acts.
+- Long table cells moved below their tables, and the test suites moved to docs/testing.md.
+- `DOC_CHECK` is `fail`: a pull request that adds a finding of the document check fails.
 
 ### Fixed
 
@@ -44,8 +48,7 @@ Each version is the GitHub release `vX.Y.Z`.
 - The guides say what a wrong detect key stops, list `linux-base` among the packages apt-guard
   watches, and quote log lines with their `kernel-updater:` prefix. Arming the hooks by hand
   sets `boot_fs_uuid` before the check.
-- docs/migration.md adds an optional check of a release's attestation with `gh attestation
-  verify`.
+- The README adds an optional check of a release's attestation with `gh attestation verify`.
 - Two messages no longer tell you to start the VM "through the launcher", which no guide
   explains.
 - `ci/test` now fails when either `grub-script-check` or `pwsh` is missing, not only when both

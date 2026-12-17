@@ -7,16 +7,11 @@ This is the walkthrough for the one-time switch that `kernel-updater migrate` ma
 - from Kali entries that name a kernel version, which every kernel update breaks;
 - to entries that boot the links linux-base keeps in `/boot`.
 
-Afterwards a kernel update changes nothing on the stick's partition 1, and kernel-updater only
-watches.
+Afterwards kernel-updater only watches, as the README's
+[How it works](../README.md#how-it-works) says.
 
 Do the steps in order, and do not skip a test. Each stage builds on the one before.
 
-- The system, menu and finalize stages each keep a backup. `kernel-updater migrate --rollback`
-  restores it (see [Rolling back](#rolling-back)).
-- The detect stage keeps none.
-
-Every command prints its plan and asks before it changes anything. `-n` shows the plan alone.
 Always name a `--stage`: a bare `migrate` runs detect, system and menu in turn, past the tests of
 steps 5 and 7.
 
@@ -77,44 +72,18 @@ its cache or left unclean. It exports the files instead, and says why. A share a
 read-write mount that root made, is written as it is.
 
 With `--write-fat`, a FAT volume left unclean makes the run refuse (exit 3) instead. Then
-nothing is written or exported.
+nothing is written or exported. [internals.md, Partition 1](internals.md#partition-1) has the
+rules.
 
 ## 3. Install kernel-updater
 
 Already installed? Go to step 4.
 
-In Kali, in a new empty folder, install the newest release. Set `v` to its version as the
-[releases page](https://github.com/Ochsyp/kernel-updater/releases) shows it, without the
-leading `v`:
-
-```bash
-v=1.0.1
-curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/kernel-updater-$v.tar.gz"
-curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256SUMS"
-sha256sum --check --ignore-missing SHA256SUMS
-```
-
-`sha256sum` must print `kernel-updater-X.Y.Z.tar.gz: OK`; stop when it does not.
-
-`SHA256SUMS` comes from the same release, so it shows that the archive is whole, not who built
-it. Optionally, check that GitHub Actions built it from this repository. This needs the GitHub
-CLI `gh`, signed in to any GitHub account:
-
-```bash
-gh attestation verify "kernel-updater-$v.tar.gz" -R Ochsyp/kernel-updater
-```
-
-Stop when it reports a failure. Only then unpack and install:
-
-```bash
-tar -xzf "kernel-updater-$v.tar.gz"
-sudo "./kernel-updater-$v/install.sh"
-```
+In Kali, in a new empty folder, download, check and install the newest release, as the README's
+[Get it](../README.md#get-it) shows. Stop when a check fails.
 
 The unpacked folder `kernel-updater-X.Y.Z` also holds the example config, `contrib` and the
-Windows scripts this guide uses. `install.sh` installs the tool under `/usr/local` and the hooks
-that refuse a kernel install while `/boot` is not mounted. They only warn until step 4 sets
-`boot_fs_uuid`.
+Windows scripts this guide uses.
 
 ## 4. Detect the identity
 
@@ -171,31 +140,18 @@ sudo /usr/local/bin/kernel-updater migrate --stage system -n
 sudo /usr/local/bin/kernel-updater migrate --stage system
 ```
 
-The stage does this:
+The stage points the links in `/boot` at the newest and the previous kernel, and has linux-base
+keep them there from now on. [commands.md, The stages](commands.md#the-stages) says how, and when
+it refuses.
 
-- It sets `do_symlinks = yes` and `link_in_boot = yes` in `/etc/kernel-img.conf`.
-- With `linux-update-symlinks`, it points `/boot/vmlinuz` and `/boot/initrd.img` at the newest
-  kernel. It points `vmlinuz.old` and `initrd.img.old` at the previous one, or at the running
-  kernel when that is an older one.
-- It moves the old links out of `/` into its backup.
+A second question offers to empty grub-pc's install devices, for the reason the runbook's
+[When apt-guard refuses a grub-pc upgrade](runbook.md#when-apt-guard-refuses-a-grub-pc-upgrade)
+gives. Answer yes unless you know better. The old answer is kept nowhere, since it names devices.
 
-A second question offers to empty grub-pc's install devices. Then a grub-pc upgrade never
-writes GRUB over the stick's boot loader. Answer yes unless you know better. The old answer is
-kept nowhere, since it names devices.
-
-Afterwards the stage checks that each link points at the kernel the plan named.
-
-Should apt install or remove a kernel while the question waits, the stage refuses and changes
-nothing. Run it again.
-
-The stage also refuses in these cases:
-
-- No installed kernel would boot from the stick.
-- Only one would, but `/boot` holds another kernel's image, such as an older kernel whose
-  initrd lacks the key files. `linux-update-symlinks` takes the `.old` links from the images in
-  `/boot`, and would point them at that one. Rebuild that kernel's initrd as the runbook's
-  [Rebuild one kernel's initrd](runbook.md#rebuild-one-kernels-initrd) says, or remove the
-  kernel, first.
+The stage refuses when only one installed kernel would boot and `/boot` also holds the image of
+another, such as an older kernel whose initrd lacks the key files. Then rebuild that kernel's
+initrd as the runbook's [Rebuild one kernel's initrd](runbook.md#rebuild-one-kernels-initrd)
+says, or remove the kernel, first.
 
 ## 7. Test both pairs of links at the GRUB prompt
 
@@ -247,17 +203,10 @@ sudo /usr/local/bin/kernel-updater migrate --stage menu
 ```
 
 The stage writes `multibootusb/grub/kali.cfg`. Its entries boot `/vmlinuz` and `/initrd.img`,
-and for the previous kernel `/vmlinuz.old` and `/initrd.img.old`.
-
-It replaces the Kali submenu in `grub.cfg` with a block that loads `kali.cfg` with `source`.
-The old submenu stays behind that block as "... (legacy entries)". It is a fallback until the
-finalize stage. Every other byte of `grub.cfg` stays as it was, CRLF line endings included.
-
-Before anything is written:
-
-- both files pass `grub-script-check`;
-- `kali.cfg` passes `lint` with the stick's own GRUB lists, or with GRUB 2.02's when those
-  cannot be read.
+and for the previous kernel `/vmlinuz.old` and `/initrd.img.old`. In `grub.cfg` it replaces the
+Kali submenu with a block that loads `kali.cfg`. The old submenu stays behind that block as
+"... (legacy entries)", a fallback until the finalize stage.
+[commands.md, The stages](commands.md#the-stages) says what it checks before it writes.
 
 The plan lists:
 
@@ -265,40 +214,22 @@ The plan lists:
 - each change against the old entries, such as a `cryptdevice=` that goes;
 - the old entries that are not carried over.
 
-A parameter that may name a device, a UUID or a key file shows in the plan as `NAME=<value>`.
-`kali.cfg` gets it as it is.
+[commands.md, migrate](commands.md#migrate) says how the plan shows a parameter that may name a
+device.
 
 `menu_variants` and `previous_variants` choose the entries. To change them later, edit them and
-run the menu stage again while the legacy entries remain. That run leaves `grub.cfg` as it is.
-It writes `kali.cfg` alone anew, with a backup of its own. After the finalize stage, roll
+run the menu stage again while the legacy entries remain. After the finalize stage, roll
 finalize back first.
 
-When the stage writes partition 1, both files take their entries in the baseline of check's
-tripwire, if one is stored.
+The plan may say that `grub.cfg` differs from the baseline of check's tripwire. Then something
+changed it since, such as MultiBootUSB adding an ISO from Windows. Look at `grub.cfg` on the
+stick before you answer, since what changed outside the Kali submenu stays. `tripwire` then
+reports that change until step 11 records it.
 
-The plan may say that `grub.cfg` differs from that baseline. Then something changed it since,
-such as MultiBootUSB adding an ISO from Windows. Look at `grub.cfg` on the stick before you
-answer, since what changed outside the Kali submenu stays. The baseline then keeps `grub.cfg`'s
-old hash, so `tripwire` reports the change until step 11 records it.
-
-The files go to `output_dir` instead in these cases:
-
-- in the VM with `deploy` `auto`, the default, or `direct`, unless `--write-fat` writes a FAT
-  partition 1;
-- on a FAT partition 1 without `--write-fat`;
-- with `--deploy export`.
-
-Then do this:
-
-1. Carry the export to Windows, as [the next section](#carrying-an-export-to-windows) shows.
-   In Windows, copy its files into `BOOT:\multibootusb\grub\`, `kali.cfg` first, as
-   `DEPLOY.txt` there says.
-2. Run `sudo /usr/local/bin/kernel-updater check`. Its `deployed` item compares the stick with
-   the export. Its `tripwire` item fails for the two files, when a baseline is stored, until
-   step 11.
-
-If a later stage or rollback writes partition 1 while an export is still not copied, it deletes
-that export: copied afterwards, the export would undo the write.
+The stage may export the files to `output_dir` instead, as
+[internals.md, Partition 1](internals.md#partition-1) says when. Then carry the export to Windows
+and copy it to the stick, as [the next section](#carrying-an-export-to-windows) shows. Until
+step 11, check's `tripwire` fails for the two files when a baseline is stored.
 
 ### Carrying an export to Windows
 
@@ -343,8 +274,8 @@ the carried folder from the second stick or the shared folder.
 - the stick's menu booted the running kernel;
 - the volume was left clean.
 
-Windows must not use the volume meanwhile. FAT has no journal, and two systems writing it at
-once corrupt it.
+Windows must not use the volume meanwhile, as
+[internals.md, Writing FAT](internals.md#writing-fat) explains.
 
 VMware sees to that itself. When the VM starts, VMware locks and dismounts every Windows volume
 on the part of the stick it gives the VM, BOOT among them. It holds them until the VM is off.
@@ -408,8 +339,8 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\windows\st
     answer takes about ten seconds;
   - no BOOT, or any doubt: it says so, with exit status 1, and gives no answer.
 
-  Run it once before the VM starts. It accepts a `no` only after a `yes` for the same stick
-  within the last day, which notes BOOT's volume in `boot-volume.txt`, beside the copies.
+  It accepts a `no` only after a `yes` for the same stick within the last day. The `yes` notes
+  BOOT's volume in `boot-volume.txt`, beside the copies.
 - `stick-d-chkdsk.ps1`: step D, without `/f`. On success it prints a line that starts with
   `chkdsk found no problems`.
 - `stick-e-restore-menu.ps1`: E. Once you type `yes`, it copies back the newest `stick-grub-*`
@@ -522,10 +453,6 @@ shows.
 For finalize, the second write, use `--stage finalize`. For a rollback, use
 `--rollback --write-fat`.
 
-Every command here names `/usr/local/bin/kernel-updater` in full, as the tool's own advice
-does. sudo's `secure_path` may lack `/usr/local/bin`, and then a bare `sudo kernel-updater`
-answers `command not found`.
-
 D. Shut the VM down. BOOT comes back in Windows once VMware lets go of it. Then run the script, or
 by hand, in PowerShell as administrator:
 
@@ -590,18 +517,8 @@ On a FAT partition 1, in the VM, add `--write-fat` and do steps A to D around it
 stage exports `grub.cfg`: carry it to Windows as
 [step 8](#carrying-an-export-to-windows) shows, and copy it into `BOOT:\multibootusb\grub\`.
 
-The stage removes the legacy submenu from `grub.cfg`, and nothing else.
-
-When it writes partition 1, the new `grub.cfg` takes its entry in the baseline of check's
-tripwire. When no baseline is stored yet, finalize records the whole baseline.
-
-Partition 1 may differ from a stored baseline, for example:
-
-- a `grub.cfg` and `kali.cfg` copied from an export;
-- a GRUB file that changed.
-
-Then finalize names those files, and leaves their entries to the next step. So the tripwire
-keeps reporting them until you have looked at them.
+When it writes partition 1, finalize names each file that differs from a stored baseline, as
+[commands.md, The stages](commands.md#the-stages) says. Step 11 looks at them.
 
 ## 11. Record the baseline
 
@@ -622,8 +539,7 @@ sudo /usr/local/bin/kernel-updater check
 No item should fail now:
 
 - `kali-menu` and `tripwire` are `ok`.
-- `deployed` is `ok` after an export you copied. It skips when `output_dir` holds none, as
-  after a write of `migrate`, which removes an export it makes stale.
+- `deployed` is `ok` after an export you copied, and skips when `output_dir` holds none.
 
 ## Live and forensic mode
 
@@ -664,8 +580,8 @@ k=$(readlink /boot/vmlinuz) && k=${k##*vmlinuz-} &&
 ```
 
 The menu stage refuses `live` and `forensic` while the initrd lacks overlayroot. After the
-finalize stage, the menu stage does not rewrite `kali.cfg`. So add them before finalize, or
-roll finalize back first.
+finalize stage, the menu stage does not rewrite `kali.cfg`. So add them before finalize, as
+[step 8](#8-write-the-new-menu) says.
 
 On some kernels, as 7.1.5 with overlayroot 0.18, overlayroot builds its layer read-only, since
 the entries keep `ro` on the kernel line. overlayfs refuses to make it writable later. The
@@ -754,13 +670,11 @@ recovery.
 ## Rolling back
 
 `sudo /usr/local/bin/kernel-updater migrate --rollback` undoes the newest stage run that is not
-rolled back yet. First it checks that run's backup in `/var/backups/kernel-updater` against the
-`MANIFEST` there. To name the run, give its directory's name, its UTC stamp.
+rolled back yet: finalize, then menu, then system. `-n` shows what it would restore.
+[commands.md, Rollback](commands.md#rollback) says how it picks and checks the backup.
 
-Stages undo in the reverse order they ran: finalize, then menu, then system. `-n` shows what
-the rollback would restore.
-
-- **finalize**: `grub.cfg` gets its legacy entries back.
+- **finalize**: `grub.cfg` gets its legacy entries back. It is written or exported as for menu,
+  below.
 - **menu**: `grub.cfg` is as it was before, with the old entries, which boot kernels by their
   versions.
   - Once `/boot` holds none of the kernels they name, the rollback refuses (exit 3). That
@@ -768,19 +682,19 @@ the rollback would restore.
     Kali entry that boots. The menu stage then stays.
   - `kali.cfg` stays on partition 1, unused. Check's `kali-menu` item fails until you delete it
     from Windows or run the menu stage again.
-  - In the VM, with `--deploy export`, or on a FAT partition 1 without `--write-fat`, the old
-    `grub.cfg` is exported. It is exported also when the stick holds it already, so that the
-    menu stage's export is gone from `output_dir`. Copy it as
+  - The old `grub.cfg` is exported instead of written in the cases
+    [internals.md, Partition 1](internals.md#partition-1) names for any write, such as on FAT
+    without `--write-fat`. Copy it as
     [Carrying an export to Windows](#carrying-an-export-to-windows) says.
 - **menu, run again**: a run that wrote `kali.cfg` alone puts back the `kali.cfg` it replaced.
   One that wrote a missing `kali.cfg` leaves it, since `grub.cfg` sources it.
 - **system**: `/etc/kernel-img.conf` is as it was before, and the old links go back to `/`.
   - The links in `/boot` stay. So does grub-pc's answer, as the stage left it.
     `dpkg-reconfigure grub-pc` changes it; never select the stick there.
-  - The rollback refuses (exit 3) while partition 1's `grub.cfg` still loads `kali.cfg`, if the
-    `kernel-img.conf` put back would stop linux-base from keeping the links in `/boot`. The one
-    from before the first run does. Roll back the menu stage first, and copy its export if it
-    made one.
+  - While partition 1's `grub.cfg` still loads `kali.cfg`, the rollback refuses (exit 3) to
+    restore a `kernel-img.conf` that would stop linux-base keeping the links in `/boot`. The one
+    from before the first run is such a file. Roll back the menu stage first, and copy its export
+    if it made one.
 - **detect** keeps no backup: edit `/etc/kernel-updater.conf` by hand.
 
 `grub.cfg` on the stick may have changed after the run wrote it, as when MultiBootUSB added an

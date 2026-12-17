@@ -70,7 +70,8 @@ identifiers. So both checks hold natively and in such a VM. Messages say which p
 
 A reader, as `check` and `baseline` are, only hashes and lints what it reads. Readers follow no
 symlink on partition 1, which Windows or a user who owns a mount of it could have made. A file
-that is or passes one counts as missing to the tripwire and as differing to the `deployed` item.
+that is a symlink, or lies behind one, counts as missing for the tripwire and as differing for
+the `deployed` item.
 Its GRUB version counts as unknown, and `kali-cfg` fails.
 
 A reader takes the first of these that serves:
@@ -106,7 +107,7 @@ The plan is read through a read-only mount of its own. VMware locks BOOT in Wind
 runs, as [migration.md](migration.md#writing-a-fat-partition-1-from-the-vm) says, with what to do
 in Windows. Before the first write, the run:
 
-- asks whether Windows no longer has BOOT, a y/N question that `--yes` does not answer;
+- asks whether Windows no longer has BOOT, as [commands.md](commands.md#writing-partition-1) says;
 - checks the volume once more;
 - mounts it read-write with `vfat` and `flush`, in the same place.
 
@@ -150,22 +151,16 @@ volume as it was, so the writer takes it as it is. A dry run mounts read-only an
 
 ### Deploying
 
-The diagram and its steps above give the rules. This adds what they leave out.
+The diagram and its steps above give the rules. This adds what they leave out:
 
-Without `--write-fat`, every mode exports a FAT partition 1's files. `auto` says so as info;
-`direct` and `path` warn. In a VM, only `path` writes, through the host's share.
-
-`auto`, natively, and `direct` fall back to an export, saying why, when they cannot mount
-partition 1 for writing. This happens, for example:
-
-- when their own read-write mount finds partition 1 hibernated, unclean or marked dirty;
-- when the kernel has no `ntfs3`.
-
-`path` falls back when `p1_path` does not serve. `export` always exports. A `p1_path` that serves
-is written as it is.
-
-What a plan reads from partition 1 comes from `p1_path` only while the share is mounted nowhere
-else; otherwise it reads partition 1 itself.
+- When a FAT partition 1's files are exported for lack of `--write-fat`, `auto` says so as info;
+  `direct` and `path` warn.
+- `auto`, natively, and `direct` say why they fall back to an export. They do, for example, when
+  their own read-write mount finds partition 1 hibernated, unclean or marked dirty, or when the
+  kernel has no `ntfs3`.
+- A `p1_path` that serves is written as it is.
+- What a plan reads from partition 1 comes from `p1_path` only while the share is mounted nowhere
+  else; otherwise it reads partition 1 itself.
 
 ### The safe writer
 
@@ -203,9 +198,9 @@ When a step fails or the run is cut short:
   beside it under its aside name.
 
 Given several files, it runs the checks of every file before it writes the first. So a check that
-fails, with 75 or 3 as above, stops it before anything is written. A backup name taken within the
-same second shows only when its file's turn comes. A later failure, a file that changed meanwhile
-included, exits 4 and names the files it wrote.
+fails, with 75 or 3 as above, stops it before anything is written. One check waits for each file's
+own turn: whether its backup name is already taken in the same second. A later failure, a file that
+changed meanwhile included, exits 4 and names the files it wrote.
 
 `migrate` reads what it builds on with `ku_deploy_read`, which follows no symlink either. A
 symlink on partition 1 could lead root to a file such as the LUKS key. `migrate` records in the
@@ -213,8 +208,9 @@ tripwire's baseline just the files it wrote, with `ku_baseline_update`.
 
 ### The export
 
-The export writes the files to `output_dir`, with `SHA256SUMS` and `DEPLOY.txt`. `output_dir`
-must have mode 0700 and be owned by root; otherwise the export is refused with 78.
+The export writes the files to `output_dir`, with `SHA256SUMS` and `DEPLOY.txt`. An `output_dir`
+that is not as [commands.md, Configuration](commands.md#configuration) requires refuses the
+export with 78.
 
 `DEPLOY.txt` says to copy the files to `BOOT:\multibootusb\grub\` from Windows, and to run
 `sudo /usr/local/bin/kernel-updater check`. The `deployed` item of that check then compares the
@@ -230,17 +226,30 @@ from the maintainer scripts of a kernel package. The hooks are armed while `boot
 Until then they run the same checks but only warn. So the tool never blocks apt on a system it was
 not set up for.
 
-A configuration file they cannot use stops them with 78 all the same, as it stops every command
-that reads it. Such a file is, for example, one with a bad line or value, or one root does not
-own. While armed:
+A configuration file they cannot use stops them with 78 all the same, as
+[commands.md, Configuration](commands.md#configuration) says. While armed:
 
 | Hook | Runs | Refuses |
 |---|---|---|
 | `/etc/kernel/preinst.d/00-kernel-updater` | Before a kernel package is unpacked | The install while `/boot` is not mounted or another filesystem is. A new kernel ends not installed. An upgrade or reinstall leaves the installed one as it was |
 | `/etc/kernel/prerm.d/00-kernel-updater` | Before a kernel package is removed | The removal in the same case. The package stays installed |
 | `/etc/kernel/postinst.d/00-kernel-updater` | When a kernel package is configured, before linux-base copies the kernel to `/boot` and initramfs-tools builds its initrd there | The configure in the same case. The package stays half-configured |
-| `/etc/kernel/postinst.d/kernel-updater` | After initramfs-tools has built the initrd | A kernel whose `/boot/vmlinuz-VERSION` is missing or empty. A kernel whose initrd is missing, unreadable, or lacks its modules, `cryptsetup`, the cryptroot configuration or the key files of the `/etc/crypttab` entries that the initramfs unlocks, as the `initrd` item of `check` counts them. With `link_in_boot = yes`, a kernel whose links in `/boot` are absolute or dangle. The package stays half-configured, and the hook exits 2. With `verify_action = warn` the hook only warns |
-| apt-guard, run through `/etc/apt/apt.conf.d/50kernel-updater` | Before dpkg, with the actions APT is about to take | An apt run that installs, removes or configures certain packages while `/boot` is not the filesystem `boot_fs_uuid` names. These are a versioned `linux-image`, `linux-binary`, `linux-modules` or `linux-base` package, but not their `-dbg` and `-dbgsym` packages, and `linux-base`, `initramfs-tools`, `initramfs-tools-core` or `initramfs-tools-bin`. Also an apt run that unpacks or configures `grub-pc` while `grub-pc/install_devices` names a device, or while `debconf-show` cannot read grub-pc's answers. A refused run changes nothing |
+| `/etc/kernel/postinst.d/kernel-updater` | After initramfs-tools has built the initrd | A kernel that may not boot (below). The package stays half-configured, and the hook exits 2. With `verify_action = warn` the hook only warns |
+| apt-guard, run through `/etc/apt/apt.conf.d/50kernel-updater` | Before dpkg, with the actions APT is about to take | An apt run that changes kernel, initramfs-tools or grub-pc packages while `/boot` or grub-pc's answer is wrong (below). A refused run changes nothing |
+
+The postinst hook `kernel-updater` refuses a kernel whose `/boot/vmlinuz-VERSION` is missing or
+empty, or whose initrd fails check's [`initrd` item](commands.md#check). With
+`link_in_boot = yes`, it also refuses a kernel whose links in `/boot` are absolute or dangle.
+
+apt-guard refuses an apt run that installs, removes or configures any of these while `/boot` is
+not the filesystem `boot_fs_uuid` names:
+
+- a versioned `linux-image`, `linux-binary`, `linux-modules` or `linux-base` package, but not
+  its `-dbg` and `-dbgsym` packages;
+- `linux-base`, `initramfs-tools`, `initramfs-tools-core` or `initramfs-tools-bin`.
+
+It also refuses a run that unpacks or configures `grub-pc` while `grub-pc/install_devices` names a
+device, or while `debconf-show` cannot read grub-pc's answers.
 
 apt-guard covers the split kernel packages. Their `linux-binary` part can be unpacked before the
 `linux-image` preinst runs the hooks. apt-guard also covers runs that only remove kernels.
@@ -252,12 +261,10 @@ apt-guard covers the split kernel packages. Their `linux-binary` part can be unp
 The kernel hooks back apt-guard up for `dpkg -i` and `dpkg --configure -a`. They let everything
 through while `/usr/local/bin/kernel-updater` is missing. They run only from a `linux-image`
 package's scripts. So a `dpkg -i` of a `linux-binary` package alone runs no guard: for Kali's
-kernels from 6.19 to 7.1, that package holds `/boot/vmlinuz-VERSION`. Install kernels with apt.
+kernels from 6.19 to 7.1, that package holds `/boot/vmlinuz-VERSION`.
 
-A kernel's own postinst moves the links before any hook runs. So a configure refused while
-`/boot` is not mounted can still leave links under the mount point; `check` reports them as
-`boot-shadowed`. A configure refused while another filesystem is mounted there moves the links on
-that filesystem.
+A kernel's own postinst moves the links before any hook runs. So a refused configure leaves them
+moved; the [README](../README.md#what-can-go-wrong) says where they end up and what to do.
 
 A refusal says why and what to do, and exits 3 for a guard hook or apt-guard. The
 [README](../README.md#what-can-go-wrong) lists what to do. The hooks take no lock and need no
@@ -294,7 +301,7 @@ is the baseline and `cleanup`'s quarantine, whose module trees stay whole.
 
 | Exit | When |
 |---|---|
-| 3 | Before changing anything, a file in its way was not installed by it or has changed since. Move that file away and run it again |
+| 3 | Before changing anything, a file in its way was not installed by it or has changed since |
 | 3 | A line of the manifest is damaged; nothing is changed |
 | 66 | Its folder lacks a file |
 | 75 | Another run holds the tool's lock |

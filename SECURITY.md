@@ -44,9 +44,9 @@ own apt sources.
 ## Data that stays private
 
 The tool reads no secrets. A real `grub.cfg` holds the stick's partition and encryption-container
-identifiers, which tie it to one physical device. The tool's messages name kinds and counts, never
-such a value. Never paste a real `grub.cfg`, `blkid` output or logs with disk identifiers into
-issues or pull requests;
+identifiers, which tie it to one physical device. The tool's results and messages name kinds and
+counts, never such a value, a device name or a key file. Never paste a real `grub.cfg`, `blkid`
+output or logs with disk identifiers into issues or pull requests;
 [CONTRIBUTING.md, Test data](https://github.com/Ochsyp/kernel-updater/blob/main/CONTRIBUTING.md#test-data)
 keeps them out of commits.
 

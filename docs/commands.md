@@ -9,8 +9,7 @@ commands in; [internals.md](internals.md#partition-1) says how partition 1 is re
 - [baseline](#baseline): records the stick's boot code for check's tripwire.
 - [migrate](#migrate): the one-time switch to the link-based menu.
 - [cleanup.md](cleanup.md): `cleanup`, which purges what old kernels left, has a page of its own.
-- [Configuration](#configuration): the keys of `/etc/kernel-updater.conf`, and how to arm the
-  hooks by hand.
+- [Configuration](#configuration): the keys of `/etc/kernel-updater.conf`; arming the hooks.
 
 ## lint
 
@@ -36,8 +35,7 @@ Findings name the kind of identifier. `grub-script-check`, when installed, adds 
   match it, they are warnings.
 - `--grub-dir DIR` takes the command and module names from a stick's own `command.lst` and
   `moddep.lst`.
-- `--strict` fails on warnings too.
-- `--porcelain` prints tab-separated fields.
+- `--strict` fails on warnings too, and `--porcelain` prints tab-separated fields.
 
 ## check
 
@@ -45,10 +43,9 @@ Findings name the kind of identifier. `grub-script-check`, when installed, adds 
 kernel-updater check [--strict] [--no-partition] [--porcelain]
 ```
 
-`check` must run as root, and exits 77 otherwise. It changes nothing. To look under the `/boot`
-mount point, it bind-mounts `/` read-only on a private directory in `/run`, never in `TMPDIR`. It
-removes that mount before it exits, also when `check` is interrupted. When the mount is busy, it
-removes it lazily.
+`check` must run as root and changes nothing. To look under the `/boot` mount point, it
+bind-mounts `/` read-only on a private directory in `/run`, never in `TMPDIR`. It removes that
+mount before it exits, also when interrupted, and lazily when the mount is busy.
 
 Each item is `ok`, `warn`, `fail` or `skip`. An item skips when it does not apply, such as the
 `/boot` items while `/boot` is not mounted. `boot-links`, `stale-root-links` and
@@ -56,46 +53,65 @@ Each item is `ok`, `warn`, `fail` or `skip`. An item skips when it does not appl
 
 The last seven items look at the stick's partition 1. `check` reads it as a reader does in
 [internals.md, Partition 1](internals.md#partition-1), and removes a mount of its own before it
-exits, also when interrupted.
+exits, also when interrupted. `--no-partition` skips all seven and leaves partition 1 alone.
 
-The six items after `p1-identity` skip, saying why, when partition 1:
-
-- cannot be found from `/boot`;
-- is another than the configuration names;
-- or cannot be read.
-
-Another partition 1 is never read. `--no-partition` skips all seven and leaves partition 1 alone.
+The six items after `p1-identity` skip, saying why, when partition 1 cannot be found from
+`/boot`, is another than the configuration names, or cannot be read. No other is ever read.
 
 | Item | Checks |
 |---|---|
 | `boot-mounted` | `/boot` is a mount point of its own. Fails when it is not |
-| `boot-identity` | The filesystem at `/boot` and its LUKS container are the ones `boot_fs_uuid` and `boot_luks_uuid` name. Fails on another one, or when `cryptsetup` cannot read the container. Warns while `boot_fs_uuid` is not set |
-| `boot-shadowed` | Nothing hides under the `/boot` mount point, such as a kernel installed while `/boot` was not mounted. Warns with the number of entries. Fails when the bind mount it looks through cannot be removed |
+| `boot-identity` | `/boot` and its LUKS container are the ones `boot_fs_uuid` and `boot_luks_uuid` name. Fails otherwise, or when `cryptsetup` cannot read the container. Warns while `boot_fs_uuid` is unset |
+| `boot-shadowed` | Nothing hides under the `/boot` mount point, such as a kernel installed while `/boot` was unmounted. Warns with the number of entries. Fails when its bind mount cannot be removed |
 | `kernel-img` | `/etc/kernel-img.conf` has linux-base keep the links in `/boot` (`link_in_boot = yes`). Warns while it does not, or while `do_symlinks` is off |
 | `boot-links` | `vmlinuz`, `vmlinuz.old`, `initrd.img` and `initrd.img.old` in `/boot` are relative links that reach non-empty files in `/boot`. Fails otherwise |
 | `stale-root-links` | No `vmlinuz*` or `initrd.img*` entries are left in `/`, where no kernel install updates them. Warns about them |
-| `kernels` | No kernel package is stuck between states. Fails otherwise, naming `dpkg --configure -a` as the remedy. The running kernel is installed. Fails otherwise. Kernels removed with their config files left warn. A version counts as removed only when all its packages are. Held ones are counted |
+| `kernels` | No kernel package is stuck between states, and the running kernel is installed; fails otherwise. Warns about removed kernels whose config files are left (below) |
 | `reboot-pending` | The running kernel is the one `/boot/vmlinuz` points at. Warns otherwise |
-| `initrd` | The initrd of each installed kernel exists, and `lsinitramfs` reads it. It holds the kernel's modules, `cryptsetup` and the cryptroot configuration. It also holds key files when an `/etc/crypttab` entry that the initramfs unlocks names one: a volume under `/` or under a swap partition, which may be the resume device, or an entry marked `initramfs`. When `lsblk` cannot tell what lies under them, every entry with a key file counts. Fails otherwise. Warns when an initrd with key files is readable by group or others |
-| `boot-luks` | `/boot` is in a LUKS container the GRUB of `grub_floor` unlocks. That is LUKS1 for 2.02, and LUKS1 or LUKS2 from 2.06 on, with PBKDF2 keyslots. From 2.14 on, Argon2 keyslots too. Fails otherwise, and when `cryptsetup` is not installed |
-| `boot-ext` | The ext filesystem at `/boot` has no incompatible feature the GRUB of `grub_floor` refuses. 2.02 reads `filetype`, `extent`, `flex_bg`, `meta_bg` and `64bit`, and ignores `needs_recovery` and `mmp`. 2.06 also reads `encrypt`. 2.12 also ignores `metadata_csum_seed` and `large_dir`. Fails on any other, such as `inline_data` or `casefold` |
-| `fstab-crypttab` | `/etc/fstab` and `/etc/crypttab` name devices by `UUID=` or another name that stays. Warns on kernel names such as `/dev/sdX`, and on `/dev/disk/by-path` and `/dev/disk/by-id` names. Those change with the port or in a VM |
-| `grub-pc` | The debconf answer `grub-pc/install_devices` is empty, so a grub-pc upgrade cannot write GRUB over the stick's boot loader. Fails while it names a device. Warns when `debconf-show` cannot read grub-pc's answers. Skips while debconf holds no such answer |
-| `p1-identity` | Partition 1, found from `/boot`, and its disk are the ones `p1_fs_uuid` and `disk_ptuuid` name. Fails when either differs, naming which but no value, or when both keys are set and partition 1 cannot be found. Skips while a key is not set and the other does not differ |
-| `grub-version` | The stick's GRUB is at least as new as `grub_floor`. Otherwise lint and check would trust features it lacks. `multibootusb/grub/i386-pc/normal.mod` holds its version. Fails when it is older. Warns when its version is unknown. Names the higher floor a newer GRUB allows |
+| `initrd` | Each initrd is readable and holds its kernel's modules, `cryptsetup`, the cryptroot configuration and the key files below, or fails. Warns on loose modes (below) |
+| `boot-luks` | `/boot` is in a LUKS container the GRUB of `grub_floor` unlocks (below). Fails otherwise, and when `cryptsetup` is not installed |
+| `boot-ext` | The ext filesystem at `/boot` has no incompatible feature the GRUB of `grub_floor` refuses (below). Fails on one, such as `inline_data` or `casefold` |
+| `fstab-crypttab` | `/etc/fstab` and `/etc/crypttab` name devices by `UUID=` or another stable name. Warns on names that change with the port or in a VM: `/dev/sdX`, `/dev/disk/by-path` and `/dev/disk/by-id` |
+| `grub-pc` | The debconf answer `grub-pc/install_devices` is empty, as [runbook.md](runbook.md#when-apt-guard-refuses-a-grub-pc-upgrade) says it must be. Fails while it names a device. Warns when `debconf-show` cannot read it. Skips while debconf holds none |
+| `p1-identity` | Partition 1, found from `/boot`, and its disk are the ones `p1_fs_uuid` and `disk_ptuuid` name. Fails when either differs, or when partition 1 cannot be found (below) |
+| `grub-version` | The stick's GRUB, as `multibootusb/grub/i386-pc/normal.mod` names it, is no older than `grub_floor` (below); fails otherwise. Warns while its version is unknown. Names a higher floor it allows |
 | `tripwire` | The stick's boot code, as [baseline](#baseline) lists it, matches the baseline `kernel-updater baseline` recorded. Fails naming what changed, is new or is missing. Warns while no baseline is stored |
-| `deployed` | The files exported to `output_dir` match those on partition 1, as its `SHA256SUMS` lists them. Fails naming each one that differs or is missing. Also fails when its `SHA256SUMS` is damaged. Skips while nothing was exported. Copy the export only when you have not yet. Copied again after the stick changed, it would undo that change |
-| `kali-cfg` | `multibootusb/grub/kali.cfg` passes `lint` with the stick's own command and module lists. The menu stage of `migrate` writes this file. Fails on errors, and when it or a directory on its way is a symlink. Warns on warnings. Skips while the file does not exist |
-| `kali-menu` | `grub.cfg` holds the block `migrate` writes, which sources `kali.cfg`, and `kali.cfg` exists. Skips while neither is there, as before the migration. Warns while the legacy Kali entries remain, until `migrate --stage finalize`. Fails when only one of the block and `kali.cfg` is there. One case is after a rollback of the menu stage, until `kali.cfg` is deleted or the stage runs again. Also fails when `grub.cfg` or a directory on its way is a symlink |
-| `boot-menu` | Says which menu booted the running kernel, and which hypervisor runs this system (`none` on bare metal). It looks for the kernel's command line in the stick's `grub.cfg` and `kali.cfg` and in `/boot/grub/grub.cfg`, as [internals.md, Writing FAT](internals.md#writing-fat) says. Only reports, so it is `ok`. Skips when the command line holds nothing beside `BOOT_IMAGE=`, or when a file of the stick's menu cannot be read or is a symlink. `migrate --write-fat` writes FAT only when this item says the stick's menu booted the kernel |
+| `deployed` | The files that `SHA256SUMS` in `output_dir` lists match those on partition 1. Fails naming each that differs or is missing, or on a damaged `SHA256SUMS`. Skips while nothing was exported |
+| `kali-cfg` | `multibootusb/grub/kali.cfg` passes `lint` with the stick's own command and module lists. Fails on errors or a symlink on its way; warns on warnings. Skips until the menu stage writes it |
+| `kali-menu` | `grub.cfg` sources `kali.cfg` through the block `migrate` writes, and `kali.cfg` exists. Skips while neither is there; warns while the legacy entries remain. Fails otherwise (below) |
+| `boot-menu` | Says which menu booted the running kernel, and which hypervisor runs this system (`none` on bare metal). Only reports: `ok`, or a skip when it cannot tell (below) |
 
-Results go to stdout as aligned `STATUS ITEM DETAIL` lines, or with `--porcelain` as
-`ITEM<TAB>STATUS<TAB>DETAIL`. A summary goes to stderr. Details name kinds and counts. `check`
-exits:
+Details of some items:
 
-- 0 when no item fails, and with `--strict` none warns;
-- 2 when one fails or, with `--strict`, warns;
-- 64 on a usage error, 77 when not run as root and 78 on a bad configuration.
+- **kernels**: a stuck package fails naming `dpkg --configure -a` as the remedy. A version counts
+  as removed only when all its packages are. Held ones are counted.
+- **initrd**: `lsinitramfs` reads each initrd. It must hold key files when an `/etc/crypttab`
+  entry that the initramfs unlocks names one. Such an entry is a volume under `/` or under a
+  swap partition, which may be the resume device, or one marked `initramfs`. When `lsblk` cannot
+  tell what lies under them, every entry with a key file counts. It warns when an initrd with key
+  files is readable by group or others.
+- **boot-luks**: GRUB 2.02 unlocks LUKS1. From 2.06 on it unlocks LUKS1 or LUKS2 with PBKDF2
+  keyslots, and from 2.14 on Argon2 keyslots too.
+- **boot-ext**: GRUB 2.02 reads `filetype`, `extent`, `flex_bg`, `meta_bg` and `64bit`, and
+  ignores `needs_recovery` and `mmp`. 2.06 also reads `encrypt`. 2.12 also ignores
+  `metadata_csum_seed` and `large_dir`. Any other incompatible feature fails.
+- **p1-identity**: it names which part differs, but no value. A partition 1 it cannot find fails
+  only when both keys are set. It skips while a key is not set and the other does not differ.
+- **grub-version**: with an older GRUB, lint and check would trust features it lacks.
+- **kali-menu**: it fails when only one of the block and `kali.cfg` is there. That happens after
+  a rollback of the menu stage, as [migration.md, Rolling back](migration.md#rolling-back) says.
+  It also fails when `grub.cfg` or a directory on its way is a symlink. The legacy entries remain
+  until `migrate --stage finalize`.
+- **boot-menu**: it looks for the kernel's command line in the stick's `grub.cfg` and `kali.cfg`
+  and in `/boot/grub/grub.cfg`, as [internals.md, Writing FAT](internals.md#writing-fat) says. It
+  skips when the command line holds nothing beside `BOOT_IMAGE=`, or when a file of the stick's
+  menu cannot be read or is a symlink. `migrate --write-fat` writes FAT only when this item says
+  the stick's menu booted the kernel.
+
+Results go to stdout as aligned `STATUS ITEM DETAIL` lines, or `ITEM<TAB>STATUS<TAB>DETAIL` with
+`--porcelain`; a summary goes to stderr. `check` exits 0 when no item fails and, with `--strict`,
+none warns; otherwise 2. It exits 64 on a usage error, 77 when not run as root and 78 on a bad
+configuration.
 
 ## baseline
 
@@ -125,15 +141,10 @@ It refuses with 78, before it reads anything, while `disk_ptuuid` or `p1_fs_uuid
 names another stick. It exits 66 when partition 1 cannot be found or read, or holds none of the
 files `baseline.list` names.
 
-It reads partition 1 read-only. It prints how the boot code differs from the stored baseline:
-`same` with a count, then each `changed`, `new` and `missing` entry. When no baseline is stored,
-it prints `baseline none`. Then it asks before it records the new one:
-
-- `--yes` answers for you;
-- a declined or unanswered question exits 10;
-- `--dry-run` records nothing.
-
-When nothing changed since the stored baseline, it says so and asks nothing.
+It reads partition 1 read-only. It prints how the boot code differs from the stored baseline: `same`
+with a count, then each `changed`, `new` and `missing` entry, or `baseline none` when none is
+stored. Then it asks before it records the new one, as [Use it](../README.md#use-it) says. When
+nothing changed, it says so and asks nothing.
 
 `--show` changes nothing, takes no lock and exits 0. It prints:
 
@@ -153,22 +164,18 @@ kernel-updater migrate [--stage STAGE] [--deploy MODE] [--output-dir DIR] [--wri
 kernel-updater migrate --rollback [STAMP] [--write-fat] [-n] [-y]
 ```
 
-`migrate` makes the one-time switch to the link-based menu that the
-[README](../README.md#how-it-works) describes. [migration.md](migration.md) walks through it, with
-the tests to make between the stages.
+`migrate` makes the one-time switch the [README](../README.md#how-it-works) describes;
+[migration.md](migration.md) walks through it, with the tests to make between the stages.
 
-It runs as root (77) under the tool's lock (75), a dry run too. Each stage:
-
-- prints its plan on stderr and asks once (10 when declined; `--yes` answers);
-- changes nothing with `-n`;
-- says so and exits 0 when its result is in place already.
+It runs as root (77) under the tool's lock (75), a dry run too. Each stage prints its plan on
+stderr and asks once. A stage whose result is in place already says so and exits 0.
 
 A stage whose predecessor is not done exits 3, naming the stage to run first. `detect`, and
 `all`, which runs it, take no `-c` (64). The reason: `detect` writes `/etc/kernel-updater.conf`,
 which the hooks read.
 
-Messages name kinds and counts. The root device shows as `root=<root_device>`. A kernel parameter
-that may name a device, a UUID, a label or a key file shows as `NAME=<value>`.
+In messages and plans the root device shows as `root=<root_device>`. A kernel parameter that may
+name a device, a UUID, a label or a key file shows as `NAME=<value>`; `kali.cfg` gets it as it is.
 
 ### The stages
 
@@ -236,7 +243,8 @@ again once apt is done.
   `/boot/initrd.img.old` points at lacks it and `previous_variants` holds them.
 - It renders `multibootusb/grub/kali.cfg` from `share/kernel-updater/kali.cfg.in`. It replaces
   the submenu in `grub.cfg` with a block that sources `kali.cfg`, and the submenu follows as
-  "... (legacy entries)". Every byte outside the submenu must come through (3 otherwise).
+  "... (legacy entries)". Every byte outside the submenu, CRLF line endings included, must come
+  through (3 otherwise).
 - Both files must pass `grub-script-check`. `kali.cfg` must pass `lint` with the stick's own
   command and module lists, or GRUB 2.02's when those cannot be read.
 - Then it backs up both, writes `kali.cfg` before `grub.cfg` with the safe writer, and updates
@@ -312,14 +320,13 @@ roll back, or none that `STAMP` names. It exits 3 when `STAMP` names a run rolle
 another run than the newest. The rollback:
 
 - refuses (3) a backup that does not match its `MANIFEST` or holds anything else;
-- puts back `/etc/kernel-img.conf` and the links moved out of `/` for `system`;
-- puts back `grub.cfg` for `menu` and `finalize`;
-- puts back `kali.cfg` for a run of `menu` that wrote it alone;
+- puts back what that run changed, from the backup;
+- in export mode exports a file of partition 1 it puts back, even when the stick holds it, so that
+  `output_dir` no longer holds the stage's own export;
 - then renames the directory to `STAMP.rolled-back`.
 
-In export mode a rollback exports the file even when the stick holds it already. That way
-`output_dir` stops holding the stage's own export. What each stage's rollback leaves, and when
-it refuses, is in [migration.md, Rolling back](migration.md#rolling-back).
+What each stage's rollback puts back, exports and leaves, and when it refuses, is in
+[migration.md, Rolling back](migration.md#rolling-back).
 
 ## Configuration
 
@@ -337,26 +344,39 @@ says so in its section.
 | Key | Meaning |
 |---|---|
 | `grub_floor` | Oldest GRUB the stick must run on: 2.02 (the default), 2.06, 2.12 or 2.14. See [check](#check) and [`lint --floor`](#lint) |
-| `boot_fs_uuid` | UUID of the ext filesystem mounted at `/boot`, as `findmnt -n -o UUID /boot` prints it. Setting it arms the [hooks](internals.md#the-hooks); [check](#check) compares `/boot` with it |
+| `boot_fs_uuid` | UUID of the ext filesystem mounted at `/boot`, as `findmnt -n -o UUID /boot` prints it. [check](#check) compares `/boot` with it. See [Arm the hooks by hand](#arm-the-hooks-by-hand) |
 | `boot_luks_uuid` | UUID of the LUKS container that holds `/boot`, as `cryptsetup luksUUID` prints it. See [check](#check) |
 | `verify_action` | What the postinst hook does with a new kernel that may not boot: `fail` (the default) stops its configure, `warn` only warns. See [the hooks](internals.md#the-hooks) |
-| `disk_ptuuid` | The stick's disk, as the PTUUID `lsblk -o NAME,LABEL,PTUUID,UUID` prints for it. That is 8 hex digits, the disk signature of an MBR disk, or a UUID for a GPT disk. It is kept lower case. With `p1_fs_uuid` it tells the stick apart; see [internals.md](internals.md#partition-1), [check](#check) and [baseline](#baseline) |
-| `p1_fs_uuid` | The serial of the stick's partition 1, labelled BOOT, as the same command prints its UUID. For FAT that is two groups of 4 hex digits, such as `5CA1-AB1E`; for NTFS it is 16 hex digits. It is kept upper case |
+| `disk_ptuuid` | The stick's disk, as the PTUUID `lsblk -o NAME,LABEL,PTUUID,UUID` prints for it. With `p1_fs_uuid` it tells the stick apart; see [internals.md](internals.md#partition-1), [check](#check) and [baseline](#baseline) |
+| `p1_fs_uuid` | The serial of the stick's partition 1, labelled BOOT, as the same command prints its UUID |
 | `deploy` | How the files `migrate` writes reach partition 1: `auto` (the default), `direct`, `export` or `path`. See [internals.md, Deploying](internals.md#deploying) |
 | `p1_path` | An absolute path where partition 1's root is mounted already, such as a VirtualBox shared folder. See [internals.md](internals.md#partition-1) |
 | `output_dir` | Where an export goes, an absolute path: `/root/kernel-updater/out` by default. It must be a directory of root's, closed to group and others (mode 0700). See [internals.md, The export](internals.md#the-export) |
 | `backups_keep` | How many dated backups of each file the safe writer keeps beside it: 1 to 99, 5 by default |
-| `root_device` | What the entries of `kali.cfg` pass the kernel as `root=`: an absolute device path, such as `/dev/mapper/kali--vg-root`, or `UUID=` and a UUID. `migrate --stage detect` sets it from the running kernel's command line |
-| `menu_variants` | The entries `kali.cfg` gets, comma-separated, in order. `default` comes first and must be there, then any of `failsafe`, `live` and `forensic`. The default is `default,failsafe`. `live` and `forensic` boot through overlayroot; [migrate](#the-stages)'s menu stage says when it refuses them. Where the overlay comes up read-only and the login fails, `contrib/initramfs/overlayroot-rw` mounts it read-write ([migration.md](migration.md#live-and-forensic-mode)) |
-| `previous_variants` | The variants that also get an entry for the previous kernel, which boots `/vmlinuz.old` and `/initrd.img.old`. It is a comma-separated part of `menu_variants`. The default is `default,failsafe`. Unless this key is set, a variant of that default which `menu_variants` lacks is left out |
+| `root_device` | What the entries of `kali.cfg` pass the kernel as `root=`: an absolute device path or `UUID=` and a UUID. `migrate --stage detect` sets it from the running kernel's command line |
+| `menu_variants` | The entries `kali.cfg` gets, comma-separated, in order: `default`, which must be there, then any of `failsafe`, `live` and `forensic`. The default is `default,failsafe` |
+| `previous_variants` | The variants that also get an entry for the previous kernel, which boots `/vmlinuz.old` and `/initrd.img.old`: a comma-separated part of `menu_variants`, `default,failsafe` by default |
 | `quarantine_days` | Whole days a module tree stays in `cleanup`'s quarantine: 0 to 999, without a leading zero, and 30 by default; 0 keeps every tree until you delete it. See [cleanup.md](cleanup.md#expiry) |
 
-The UUIDs of `/boot` are written in the 8-4-4-4-12 hex form, in either case, and are kept lower
-case. Paths lose their trailing slashes. Lists of variants lose the blanks around their commas.
+How values are written:
+
+- The UUIDs of `/boot` are in the 8-4-4-4-12 hex form, in either case, and are kept lower case.
+- `disk_ptuuid` is 8 hex digits, the disk signature of an MBR disk, or a UUID for a GPT disk. It
+  is kept lower case.
+- `p1_fs_uuid` is two groups of 4 hex digits for FAT, such as `5CA1-AB1E`, or 16 hex digits for
+  NTFS. It is kept upper case.
+- `root_device` is a path such as `/dev/mapper/kali--vg-root`, or `UUID=` and a UUID.
+- Paths lose their trailing slashes. Lists of variants lose the blanks around their commas.
+
+`live` and `forensic` boot through overlayroot; [migrate](#the-stages)'s menu stage says when it
+refuses them. Where the overlay comes up read-only and the login fails,
+`contrib/initramfs/overlayroot-rw` mounts it read-write
+([migration.md](migration.md#live-and-forensic-mode)). Left unset, `previous_variants`' default
+drops any variant that `menu_variants` does not list.
 
 ### Arm the hooks by hand
 
-`migrate --stage detect` arms the hooks. To arm them yourself, mount `/boot`, then:
+To arm the hooks without `migrate --stage detect`, mount `/boot`, then:
 
 1. When `/etc/kernel-updater.conf` does not exist yet, start from the example config. Run this
    in the folder that holds the unpacked release, with `v` set to its version as in the README's

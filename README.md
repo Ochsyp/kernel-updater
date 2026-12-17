@@ -29,7 +29,7 @@ apt removes that kernel, the entries point at files that are gone. `migrate` sol
 | Bash 4.4 or later, GNU coreutils, grep, sed, awk and `flock` | `flock` is in util-linux | every command |
 | `grub-script-check` | `grub-common` | `migrate`, for the new menu; `lint` adds a syntax check with it |
 | `findmnt`, `lsblk`, `blkid`, `mount`, `umount`, `dpkg-query`, `linux-version`, `cryptsetup`, `dumpe2fs`, `lsinitramfs`, `debconf-show` | util-linux, mount, dpkg, linux-base, cryptsetup, e2fsprogs, initramfs-tools, debconf | `check`, the hooks; `cleanup` too for `dpkg-query` |
-| the kernel's `vfat` driver | the kernel | reading a FAT partition 1; writing it with `migrate --write-fat`, under VMware |
+| the kernel's `vfat` driver | the kernel | reading a FAT partition 1; writing it with `migrate --write-fat` |
 | the kernel's `ntfs3` driver, or `ntfs-3g` | `ntfs-3g` | reading an NTFS partition 1 |
 | `ntfs3` and `ntfs-3g.probe` | the kernel; `ntfs-3g` | writing an NTFS partition 1 |
 | `systemd-detect-virt` | systemd | telling whether a VM runs it, and which |
@@ -52,8 +52,17 @@ curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-`sha256sum` must print `kernel-updater-X.Y.Z.tar.gz: OK`; stop when it does not. Only then
-unpack and install:
+`sha256sum` must print `kernel-updater-X.Y.Z.tar.gz: OK`; stop when it does not.
+
+`SHA256SUMS` comes from the same release, so it shows that the archive is whole, not who built
+it. Optionally, check that GitHub Actions built it from this repository. This needs the GitHub
+CLI `gh`, signed in to any GitHub account:
+
+```bash
+gh attestation verify "kernel-updater-$v.tar.gz" -R Ochsyp/kernel-updater
+```
+
+Stop when it reports a failure. Only then unpack and install:
 
 ```bash
 tar -xzf "kernel-updater-$v.tar.gz"
@@ -64,11 +73,11 @@ No step needs a key, a token or a login. `install.sh` puts the tool under `/usr/
 kernel hooks under `/etc/kernel` and apt-guard's configuration under `/etc/apt/apt.conf.d`.
 
 - **To update,** do the same with the newer version.
-- **To uninstall,** run `sudo ./kernel-updater-X.Y.Z/install.sh --uninstall`. It keeps your
-  configuration, the backups, the baseline and the quarantine.
+- **To uninstall,** run `sudo ./kernel-updater-X.Y.Z/install.sh --uninstall`.
 - A git checkout installs the same way with `sudo ./install.sh`, for development.
 
-[docs/internals.md, The installer](docs/internals.md#the-installer) has its options and exit codes.
+[docs/internals.md, The installer](docs/internals.md#the-installer) has its options and exit codes,
+and says what `--uninstall` keeps.
 
 The hooks only warn until `boot_fs_uuid` is set, as `install.sh` says. Step 4 of the migration
 sets it; [docs/commands.md](docs/commands.md#arm-the-hooks-by-hand) says how to set it by hand.
@@ -99,35 +108,20 @@ flowchart TD
   E -->|yes| G["Reboot: the stick's menu boots /vmlinuz,<br>or /vmlinuz.old as the previous kernel"]
 ```
 
-1. With `/boot` unlocked and mounted, you run `sudo apt update`, then `sudo apt full-upgrade`.
-2. Before dpkg starts, apt-guard refuses a run that changes kernel, linux-base or initramfs-tools
-   packages while `/boot` is not the filesystem `boot_fs_uuid` names. A refused run changes
-   nothing.
-3. Before dpkg unpacks a kernel, the preinst hook checks `/boot` again. This covers a `dpkg -i`
-   of a `linux-image` package too.
-4. The kernel's own postinst has linux-base move the links: `vmlinuz` and `initrd.img` to the new
-   kernel, the `.old` links to the one they left. Then the postinst hooks check `/boot` again.
-   When they refuse, mount the right `/boot`, then run `sudo dpkg --configure -a`.
-5. The postinst hook `kernel-updater` checks the new initrd. When it lacks what the boot needs, the
-   kernel stays half-configured: do not reboot, and see [What can go wrong](#what-can-go-wrong).
-   With `verify_action = warn` the hook only warns.
-6. On reboot the stick's menu boots `/vmlinuz`, or `/vmlinuz.old` for the previous kernel. GRUB
-   still asks for the passphrase of `/boot`.
-
+Run apt with `/boot` unlocked and mounted. The preinst hook also guards a `dpkg -i` of a
+`linux-image` package. On reboot GRUB still asks for the passphrase of `/boot`.
 [docs/internals.md](docs/internals.md#the-hooks) says what each guard refuses.
 
 ## Use it
 
-Three commands change the system: `baseline`, `migrate` and `cleanup`. Each runs as root under
-the tool's lock, prints a plan, asks before it carries it out, and changes nothing with
-`--dry-run`. Name the tool by its full path, `sudo /usr/local/bin/kernel-updater`, since sudo's
-`secure_path` may lack `/usr/local/bin`.
+Three commands change the system: `baseline`, `migrate` and `cleanup`. Each runs as root under the
+tool's lock and prints a plan. It asks before it carries it out (`--yes` answers; a declined
+question exits 10), and changes nothing with `--dry-run`. Name the tool by its full path,
+`sudo /usr/local/bin/kernel-updater`, since sudo's `secure_path` may lack `/usr/local/bin`.
 
 ### Migrate once
 
 [docs/migration.md](docs/migration.md) walks through it, with the tests between the stages.
-Always name a `--stage`: a bare `migrate` runs `detect`, `system` and `menu` in turn, past the
-tests of steps 5 and 7.
 
 ```mermaid
 flowchart TD
@@ -146,26 +140,6 @@ flowchart TD
   J --> K["Step 11: baseline where needed, then check"]
 ```
 
-- **Steps 1 to 3:** in Windows, copy `multibootusb\grub` from the BOOT volume to a safe place,
-  turn Fast Startup off and eject the stick. Then install kernel-updater in Kali.
-- **4:** `detect` appends what `/etc/kernel-updater.conf` lacks of the identifiers of `/boot` and
-  the stick; this arms the hooks. A key set to another value stops it with exit 78.
-- **5:** `check` shows no failed item except `grub-pc`, and `boot-identity`, `boot-luks` and
-  `boot-ext` are `ok`. When one of those three is not, stop and settle what it names.
-- **6:** `system` sets up the links in `/boot`.
-- **7:** natively and in the VM, load both pairs of links at the GRUB prompt. When one fails, run
-  `migrate --rollback` and stop.
-- **8:** `menu` writes `kali.cfg` and the new `grub.cfg`, and keeps the old entries as "...
-  (legacy entries)". Natively, on an NTFS partition 1, it writes them itself where it can.
-  Otherwise it exports them: [carry them](docs/migration.md#carrying-an-export-to-windows) to
-  Windows, copy them to BOOT, then run `check`. Under VMware, [`--write-fat`](docs/migration.md#writing-a-fat-partition-1-from-the-vm)
-  lets the VM write a FAT partition 1 itself.
-- **9:** boot each new entry, natively and in the VM. When one fails, boot the legacy entries, run
-  `migrate --rollback`, and copy its export if it made one.
-- **10:** `finalize` removes the legacy entries. Like step 8, it writes partition 1, with
-  `--write-fat` on FAT, or exports `grub.cfg` for you to copy.
-- **11:** `baseline` records what finalize or an export changed; `check` shows no failed item.
-
 ### Update kernels
 
 Unlock and mount `/boot`, as [docs/runbook.md, Before anything](docs/runbook.md#before-anything)
@@ -178,24 +152,21 @@ sudo apt full-upgrade
 
 When apt ends without an error, and kernel-updater's hook printed no warning, reboot into "Kali
 GNU/Linux" and run `check` (below). Otherwise do not reboot; see
-[What can go wrong](#what-can-go-wrong). Nothing on partition 1
-changes, so there is nothing to copy.
+[What can go wrong](#what-can-go-wrong).
 
 ### Clean up old kernels
 
-Old kernels and the config files of removed ones pile up. `cleanup` purges them in one apt run,
-and never the running kernel or one the links in `/boot` point at. It also moves the module trees
-no package owns into a quarantine, and deletes them there after 30 days. Purged packages cannot
-be rolled back, so read the plan first:
+Old kernels and the config files of removed ones pile up. `cleanup` purges them, and moves the
+module trees no package owns into a quarantine. Purged packages cannot be rolled back, so read
+the plan first:
 
 ```bash
 sudo /usr/local/bin/kernel-updater cleanup -n
 sudo /usr/local/bin/kernel-updater cleanup
 ```
 
-`cleanup` refuses until `migrate --stage finalize` is done. [docs/runbook.md](docs/runbook.md)
-says what its plan means and what to do when it refuses; [docs/cleanup.md](docs/cleanup.md) says
-why, and has every rule.
+[docs/runbook.md](docs/runbook.md) says what its plan means and what to do when it refuses;
+[docs/cleanup.md](docs/cleanup.md) has every rule: what it keeps, purges and quarantines, and why.
 
 ### Check that it works
 
@@ -213,7 +184,7 @@ explains each.
 |---|---|
 | `check` | Reports whether the system and the stick keep the Kali entries bootable |
 | `baseline` | Records the SHA-256 of the stick's boot code, for check's `tripwire` item |
-| `migrate` | Moves the Kali entries, once, onto the links in `/boot` |
+| `migrate` | Moves the Kali entries, once, onto the links in `/boot`. Always name a `--stage`: a bare `migrate` runs three stages, past the tests between them |
 | `cleanup` | Purges what old kernels leave behind |
 | `lint FILE...` | Checks GRUB configs for errors GRUB reports only at boot |
 | `hook NAME ARGS...` | Runs a hook; for the installed hook files only |
@@ -225,9 +196,9 @@ every question except the one `migrate --write-fat` asks. `migrate`, `baseline` 
 take `-n` and `-y` after their name. [docs/commands.md](docs/commands.md) and
 [docs/cleanup.md](docs/cleanup.md) describe each command in full.
 
-Results go to stdout and messages to stderr. Neither names the value of an identifier: no disk
-identifier, device name or key file. A message may say what to run next, with `sudo` and the path
-the tool was started from.
+Results go to stdout and messages to stderr, which never name an identifier's value, as
+[SECURITY.md](SECURITY.md#data-that-stays-private) says. A message may say what to run next, with
+`sudo` and the path the tool was started from.
 
 ### Exit codes
 
@@ -236,7 +207,7 @@ the tool was started from.
 | 0 | Success |
 | 1 | Unexpected error |
 | 2 | Findings: `lint`, a `check` item or the postinst hook |
-| 3 | Refused: a check, a guard hook or apt-guard, the writer, a `migrate` stage or `cleanup`. Nothing was changed, with one exception: when a guard hook refuses while a kernel is being configured, the links in `/boot` have already moved |
+| 3 | Refused: a check, a guard hook or apt-guard, the writer, a `migrate` stage or `cleanup`. Nothing was changed, with one exception below |
 | 4 | A write failed, or a step of `cleanup` stopped partway; the message says what that left |
 | 10 | Declined, or no terminal to confirm on without `--yes` |
 | 64 | Usage error |
@@ -246,19 +217,21 @@ the tool was started from.
 | 78 | Bad configuration, or another stick than the configuration names; for `migrate` and `cleanup`, also another `/boot` or container |
 | 128+N | Interrupted by signal N |
 
+The exception to exit 3: when a guard hook refuses a kernel's configure, the links in `/boot`
+have moved already, as [docs/internals.md](docs/internals.md#the-hooks) says.
+
 ## What can go wrong
 
 A refusal says why, and in most cases what to do.
 
 | What you see | What to do |
 |---|---|
-| `sha256sum` does not print `OK` | Stop: do not unpack or install that archive |
-| `install.sh` exits 3 | A file in its way was not installed by it, or changed since: move that file away and run it again. Or a line of its manifest is damaged; nothing was changed |
-| Exit 78 naming `/etc/kernel-updater.conf` | A bad line or value, a key set twice, or a file root does not own. The hooks then stop apt too, armed or not. Fix what the message names |
+| `install.sh` exits 3 naming a file in its way | It was not installed by `install.sh`, or changed since. Move that file away and run it again |
+| `install.sh` exits 3 naming a damaged line of its manifest | Nothing was changed. [docs/internals.md, The installer](docs/internals.md#the-installer) says where the manifest is |
+| Exit 78 naming `/etc/kernel-updater.conf` | A bad line or value, a key set twice, or a file root does not own. The hooks then stop apt too, armed or not. [docs/commands.md](docs/commands.md#configuration) has the rules |
 | A guard hook or apt-guard refuses with exit 3 | See "A guard refuses a kernel change" below |
 | apt-guard refuses a `grub-pc` upgrade | Its install devices must end up empty, never naming the stick: [docs/runbook.md](docs/runbook.md#when-apt-guard-refuses-a-grub-pc-upgrade) says how |
 | A new kernel fails the postinst hook's check | See "A new kernel fails the check" below |
-| A command exits 75 | Another run, apt or dpkg is busy, or the system changed while it asked. Run it again once that is done |
 | `check`: `tripwire` fails | The stick's boot code changed. After a change you made on purpose, run `baseline` to record it |
 | `check`: `deployed` fails | An export waits to be copied to the stick, or its `SHA256SUMS` is damaged. Copy an export only once: copied again after the stick changed, it would undo that change |
 | `migrate` exits 4 | The message says what the failed write left. [docs/migration.md](docs/migration.md#rolling-back) says how to roll back |
@@ -278,13 +251,12 @@ reports as `boot-shadowed`. One refused while another filesystem was mounted the
 links on that filesystem. To get past the hooks on purpose, comment out `boot_fs_uuid`, which
 disarms them, or run `install.sh --uninstall`.
 
-**A new kernel fails the check:** its package stays half-configured, and `/boot/vmlinuz` and
-`/boot/initrd.img` already point at it. Do not reboot until the check passes. Fix it as
-[docs/runbook.md, When a new kernel fails](docs/runbook.md#when-a-new-kernel-fails) says. If you
-rebooted already and it fails, boot "Kali GNU/Linux (previous kernel)".
+**A new kernel fails the check:** do not reboot until the check passes.
+[docs/runbook.md, When a new kernel fails](docs/runbook.md#when-a-new-kernel-fails) says how to
+fix it, and what to boot if you rebooted already.
 
-Install kernels with apt. Kali splits a kernel into several packages, and a `dpkg -i` of its
-`linux-binary` package alone runs no guard.
+Install kernels with apt: a `dpkg -i` of a split kernel's `linux-binary` package alone runs no
+guard, as [docs/internals.md](docs/internals.md#the-hooks) says.
 
 ## Where the details are
 
@@ -295,7 +267,9 @@ Install kernels with apt. Kali splits a kernel into several packages, and a `dpk
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release.
 - [SECURITY.md](SECURITY.md): how to report a problem, and what the tool trusts.
 - [CONTRIBUTING](https://github.com/Ochsyp/kernel-updater/blob/main/CONTRIBUTING.md): how changes
-  are made, how to run the tests and what they cover.
+  are made and how to run the tests.
+- [docs/testing.md](https://github.com/Ochsyp/kernel-updater/blob/main/docs/testing.md): what each
+  test suite runs and covers.
 
 ## Licence
 

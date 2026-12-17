@@ -87,10 +87,10 @@ images, binaries, modules, bases and headers of releases it does not keep. It sk
 
 Debug builds, and the headers and build tools an ABI's kernels share, are only listed.
 
-From what apt's autoremove names, as its simulation of `apt-get autoremove --purge` shows, it
-purges the versioned kernel packages of releases it does not keep, shared headers and build
-tools included. It skips held ones. Debug builds and anything else, metapackages included,
-are only listed. apt never names an old kernel marked manual; the runbook's
+From what apt's autoremove names, as its simulation of `apt-get autoremove --purge` shows, it purges
+the versioned kernel packages of releases it does not keep, shared headers and build tools included.
+It skips held ones, and ones dpkg does not list as installed. Debug builds and anything else,
+metapackages included, are only listed. apt never names an old kernel marked manual; the runbook's
 [Old kernels marked manual](runbook.md#old-kernels-marked-manual) says what to do.
 
 ## The purge
@@ -140,7 +140,7 @@ belongs to no installed kernel. Such a tree stays while any of these holds, and 
 - `dkms status` lists modules for it. The plan then names the `dkms remove` command.
 
 Any other tree is removed with `rmdir` when it is empty, and otherwise moved into the quarantine.
-The tree of a release this run purges packages of waits for the next run.
+When this run purges a release's packages, that release's module tree waits for the next run.
 
 Right before it removes or moves a tree, cleanup checks the locks and each reason again. When one
 holds by then, it leaves the tree, with a warning, and the run exits 0.

@@ -4,8 +4,6 @@ This page says how to keep the stick's Kali install in shape once `kernel-update
 run, as [migration.md](migration.md) describes. It also says what to do when something goes
 wrong.
 
-- Every command that changes the system prints its plan and asks first.
-- `-n` shows the plan alone.
 - Where this page shows `VERSION` or `RELEASE`, put a kernel release, such as `uname -r` prints.
 - Where it shows `PACKAGE`, put a package name.
 
@@ -38,16 +36,14 @@ While `/boot` is not mounted:
    - The hooks refuse a kernel install while `/boot` is not mounted.
    - They check that a new kernel's initrd would boot. When that check fails, see
      [When a new kernel fails](#when-a-new-kernel-fails).
-   - A new kernel moves `/boot/vmlinuz` and `/boot/initrd.img` to itself. The `.old` links move
-     to the kernel they left.
-   - Nothing on the stick's partition 1 changes.
 2. When apt ended without an error, and kernel-updater's hook printed no warning, reboot into
    "Kali GNU/Linux". It boots the new kernel. When the new kernel fails, see
    [When a new kernel fails](#when-a-new-kernel-fails). When apt ended with an error, or the hook
    warned, do not reboot: settle it first, as the message and the README's
    [What can go wrong](../README.md#what-can-go-wrong) say.
 3. Run `sudo /usr/local/bin/kernel-updater check`. No item should fail.
-4. Now and then, purge what old kernels leave behind. Read the plan first, then run it:
+4. Now and then, purge what old kernels leave behind. Purges cannot be rolled back, so read the
+   plan first, then run it:
 
    ```bash
    sudo /usr/local/bin/kernel-updater cleanup -n
@@ -62,13 +58,10 @@ Why `cleanup`:
 - A kernel that apt removes leaves its config files behind (`rc` in `dpkg -l`).
 - `apt-get upgrade` removes no kernel at all.
 
-`cleanup` purges both kinds of leftover in one apt run, and only kernel packages. It never
-purges the running kernel, or one the links in `/boot` point at. apt's own autoremove keeps the
-running kernel and the newest ones. It does not always keep the one `/boot/vmlinuz.old` points
-at.
-
-Purges cannot be rolled back. `cleanup` refuses until `migrate --stage finalize` is done;
-[cleanup.md](cleanup.md#what-it-purges-in-short) says why.
+`cleanup` purges both kinds of leftover, and only kernel packages. apt's own autoremove keeps the
+running kernel and the newest ones, but not always the one `/boot/vmlinuz.old` points at;
+`cleanup` keeps it. [cleanup.md](cleanup.md#what-it-keeps) says what it keeps, and
+[why it waits for the migration](cleanup.md#what-it-purges-in-short).
 
 ### What the plan says
 
@@ -77,12 +70,12 @@ records, as [cleanup.md, The plan](cleanup.md#the-plan) says.
 
 | Plan line | Means |
 |---|---|
-| `keep RELEASE (running, vmlinuz) and RELEASE (vmlinuz.old)` | The releases for which nothing is purged or moved. They are the running kernel's, and those the links in `/boot` point at. Check that the line names the running kernel and the kernels of `/boot/vmlinuz` and `/boot/vmlinuz.old` |
-| `purge nothing while a reboot is pending: ...; reboot first` | A kernel install moved `/boot/vmlinuz` to a kernel that is not running yet. Reboot into "Kali GNU/Linux", then run `cleanup` again. Meanwhile the module trees and the quarantine are still looked after |
+| `keep RELEASE (running, vmlinuz) and RELEASE (vmlinuz.old)` | The releases kept whole: the running kernel's and those the links in `/boot` point at. Check that it names the running kernel and the kernels of `/boot/vmlinuz` and `/boot/vmlinuz.old` |
+| `purge nothing while a reboot is pending: ...; reboot first` | A kernel install moved `/boot/vmlinuz` to a kernel that is not running yet. Reboot into "Kali GNU/Linux", then run `cleanup` again |
 | `purge N packages removed with config files left: ...` | Kernel packages apt removed without purging them. Their config files go |
-| `leave N packages removed with config files left: PACKAGE (WHY), ...` | Such packages that stay. WHY is one of: held; of a kept kernel; of a kernel still installed through another package (as `linux-image-V-unsigned`); a debug build; headers or build tools the kernels of one ABI share |
+| `leave N packages removed with config files left: PACKAGE (WHY), ...` | Such packages that stay, each with its reason, as [cleanup.md, What it purges](cleanup.md#what-it-purges) lists them |
 | `purge N packages apt autoremove names for old kernels: ...` | The old kernels apt's autoremove would remove, with their headers and build tools. None of them is of a kept release |
-| `leave N packages apt autoremove names: PACKAGE (WHY), ...` | What apt's autoremove names that `cleanup` leaves. That is: anything that is no versioned kernel package; a debug build; a package of a kept kernel, or one that shares its version with it; one dpkg does not list as installed; a held one. Remove the others with apt yourself if you want them gone |
+| `leave N packages apt autoremove names: PACKAGE (WHY), ...` | What apt's autoremove names that `cleanup` leaves, with the reason, as [cleanup.md](cleanup.md#what-it-keeps) and [What it purges](cleanup.md#what-it-purges) list. Remove them with apt yourself if you want them gone |
 | `leave PACKAGE: marked manual; 'apt-mark auto PACKAGE' lets apt prune it` | An old kernel package marked manual. apt's autoremove never names it. See below |
 | `remove the empty directory /usr/lib/modules/RELEASE` | An empty module tree that no package owns. `rmdir` removes it |
 | `move /usr/lib/modules/RELEASE into the quarantine: no package owns it` | A module tree of a kernel that is gone. It moves to `/var/lib/kernel-updater/quarantine` |
@@ -238,8 +231,9 @@ hand:
 sudo rm -r --one-file-system /var/lib/kernel-updater/quarantine/RELEASE.STAMP
 ```
 
-`install.sh --uninstall` leaves the quarantine, the baseline and `migrate`'s backups in place.
-Delete them by hand once you no longer need them.
+`install.sh --uninstall` leaves the quarantine, the baseline and `migrate`'s backups in place, as
+[internals.md, The installer](internals.md#the-installer) says. Delete them by hand once you no
+longer need them.
 
 ## When a new kernel fails
 
