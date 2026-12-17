@@ -24,3 +24,5 @@
 /CONTRIBUTING.md export-ignore
 /docs/writing.md export-ignore
 # standard:end gitattributes
+# docs/testing.md is for contributors, as CONTRIBUTING.md is.
+/docs/testing.md export-ignore

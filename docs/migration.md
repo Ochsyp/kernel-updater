@@ -38,6 +38,20 @@ The [README](../README.md#migrate-once) shows the same steps as a diagram.
 | [10. Finalize](#10-remove-the-legacy-entries) | as in step 8 | the legacy entries are gone from the stick |
 | [11. Baseline](#11-record-the-baseline) | Kali | `check` shows no failed item |
 
+Progress, to tick off as you go:
+
+- [ ] 1. Back up the menu
+- [ ] 2. Leave the stick clean
+- [ ] 3. Install
+- [ ] 4. Detect
+- [ ] 5. Check
+- [ ] 6. Links
+- [ ] 7. Test the links, natively and in the VM
+- [ ] 8. New menu
+- [ ] 9. Boot the new entries, natively and in the VM
+- [ ] 10. Finalize
+- [ ] 11. Baseline
+
 ## 1. Back up the menu from Windows
 
 In Windows, copy the folder `BOOT:\multibootusb\grub` from the stick to a safe place.
@@ -53,9 +67,13 @@ In Windows:
 - Eject the stick before you boot from it natively. Before a boot in the VM, leave it plugged
   in: VMware takes BOOT from Windows then.
 
-When Windows hibernated the volume, kept it in its cache or left it unclean, kernel-updater exports
-the files instead of writing them, or with `--write-fat` refuses.
-[internals.md, Partition 1](internals.md#partition-1) says when.
+A mount that kernel-updater makes itself never writes a volume that Windows hibernated, kept in
+its cache or left unclean. It exports the files instead, and says why. A share at `p1_path`, or a
+read-write mount that root made, is written as it is.
+
+With `--write-fat`, a FAT volume left unclean makes the run refuse (exit 3) instead. Then
+nothing is written or exported. [internals.md, Partition 1](internals.md#partition-1) has the
+rules.
 
 ## 3. Install kernel-updater
 
@@ -195,6 +213,9 @@ The plan lists:
 - the entries, with their kernel parameters;
 - each change against the old entries, such as a `cryptdevice=` that goes;
 - the old entries that are not carried over.
+
+[commands.md, migrate](commands.md#migrate) says how the plan shows a parameter that may name a
+device.
 
 `menu_variants` and `previous_variants` choose the entries. To change them later, edit them and
 run the menu stage again while the legacy entries remain. After the finalize stage, roll
@@ -652,8 +673,8 @@ recovery.
 rolled back yet: finalize, then menu, then system. `-n` shows what it would restore.
 [commands.md, Rollback](commands.md#rollback) says how it picks and checks the backup.
 
-- **finalize**: `grub.cfg` gets its legacy entries back. It is exported in the same cases as
-  for menu, below; copy it the same way.
+- **finalize**: `grub.cfg` gets its legacy entries back. It is written or exported as for menu,
+  below.
 - **menu**: `grub.cfg` is as it was before, with the old entries, which boot kernels by their
   versions.
   - Once `/boot` holds none of the kernels they name, the rollback refuses (exit 3). That
@@ -661,8 +682,9 @@ rolled back yet: finalize, then menu, then system. `-n` shows what it would rest
     Kali entry that boots. The menu stage then stays.
   - `kali.cfg` stays on partition 1, unused. Check's `kali-menu` item fails until you delete it
     from Windows or run the menu stage again.
-  - In the VM, with `--deploy export`, or on a FAT partition 1 without `--write-fat`, the old
-    `grub.cfg` is exported. Copy it as
+  - The old `grub.cfg` is exported instead of written in the cases
+    [internals.md, Partition 1](internals.md#partition-1) names for any write, such as on FAT
+    without `--write-fat`. Copy it as
     [Carrying an export to Windows](#carrying-an-export-to-windows) says.
 - **menu, run again**: a run that wrote `kali.cfg` alone puts back the `kali.cfg` it replaced.
   One that wrote a missing `kali.cfg` leaves it, since `grub.cfg` sources it.

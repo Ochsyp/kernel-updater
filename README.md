@@ -184,7 +184,7 @@ explains each.
 |---|---|
 | `check` | Reports whether the system and the stick keep the Kali entries bootable |
 | `baseline` | Records the SHA-256 of the stick's boot code, for check's `tripwire` item |
-| `migrate` | Moves the Kali entries, once, onto the links in `/boot` |
+| `migrate` | Moves the Kali entries, once, onto the links in `/boot`. Always name a `--stage`: a bare `migrate` runs three stages, past the tests between them |
 | `cleanup` | Purges what old kernels leave behind |
 | `lint FILE...` | Checks GRUB configs for errors GRUB reports only at boot |
 | `hook NAME ARGS...` | Runs a hook; for the installed hook files only |
@@ -268,7 +268,8 @@ guard, as [docs/internals.md](docs/internals.md#the-hooks) says.
 - [SECURITY.md](SECURITY.md): how to report a problem, and what the tool trusts.
 - [CONTRIBUTING](https://github.com/Ochsyp/kernel-updater/blob/main/CONTRIBUTING.md): how changes
   are made and how to run the tests.
-- [docs/testing.md](docs/testing.md): what each test suite runs and covers.
+- [docs/testing.md](https://github.com/Ochsyp/kernel-updater/blob/main/docs/testing.md): what each
+  test suite runs and covers.
 
 ## Licence
 
