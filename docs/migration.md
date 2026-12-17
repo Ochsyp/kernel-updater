@@ -136,9 +136,9 @@ Setting `boot_fs_uuid` arms the hooks.
 
 When the file already sets one of these keys to another value, the stage stops with exit 78
 and names the key. Correct or remove that line. Until then, a wrong `boot_fs_uuid` or
-`boot_luks_uuid` stops `cleanup` and the other stages with 78, fails check's `boot-identity`, and
-makes the hooks and apt-guard refuse kernel changes. A wrong `disk_ptuuid` or `p1_fs_uuid` fails
-check's `p1-identity`.
+`boot_luks_uuid` stops `cleanup` and the system and menu stages with 78, and fails check's
+`boot-identity`. A wrong `boot_fs_uuid` also makes the hooks and apt-guard refuse kernel changes.
+A wrong `disk_ptuuid` or `p1_fs_uuid` fails check's `p1-identity`.
 
 Read the values in the file. If you like, compare them with `sudo lsblk -o
 NAME,LABEL,PTUUID,UUID` and `cat /proc/cmdline`.

@@ -225,6 +225,9 @@ sudo test ! -e /usr/lib/modules/RELEASE &&
   sudo rmdir /var/lib/kernel-updater/quarantine/RELEASE.STAMP
 ```
 
+It prints nothing either way. It worked when `sudo ls /usr/lib/modules/RELEASE` lists the tree
+and `sudo ls /var/lib/kernel-updater/quarantine` no longer lists `RELEASE.STAMP`.
+
 A restored tree that no package owns goes into the quarantine again on the next `cleanup` run.
 Install the kernel it belongs to first, or run `cleanup --no-modules` meanwhile.
 
@@ -308,8 +311,9 @@ fallback, and it stays as it is until the new one has booted.
 
 1. Copy the current initrd to `/root`, but only while no copy is there:
    `sudo test ! -e /root/initrd.img-VERSION && sudo cp -p /boot/initrd.img-VERSION /root/`.
-   An older copy may be the only initrd that boots, so never overwrite it. The copy holds the
-   key files `/etc/crypttab` names. Never copy it to partition 1 or to Windows.
+   An older copy may be the only initrd that boots, so never overwrite it. When one is there, the
+   line prints nothing and copies nothing: keep that copy, as step 5 puts it back. The copy holds
+   the key files `/etc/crypttab` names. Never copy it to partition 1 or to Windows.
 2. Rebuild it: `sudo update-initramfs -u -k VERSION`.
 3. Run `sudo /usr/local/bin/kernel-updater check`. Its `initrd` item checks the new initrd, as
    [commands.md, check](commands.md#check) says.
