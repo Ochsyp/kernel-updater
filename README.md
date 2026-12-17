@@ -115,15 +115,13 @@ Run apt with `/boot` unlocked and mounted. The preinst hook also guards a `dpkg 
 ## Use it
 
 Three commands change the system: `baseline`, `migrate` and `cleanup`. Each runs as root under
-the tool's lock, prints a plan, asks before it carries it out, and changes nothing with
-`--dry-run`. Name the tool by its full path, `sudo /usr/local/bin/kernel-updater`, since sudo's
+the tool's lock and prints a plan. It asks before it carries it out (`--yes` answers; a declined
+question exits 10), and changes nothing with `--dry-run`. Name the tool by its full path, `sudo /usr/local/bin/kernel-updater`, since sudo's
 `secure_path` may lack `/usr/local/bin`.
 
 ### Migrate once
 
 [docs/migration.md](docs/migration.md) walks through it, with the tests between the stages.
-Always name a `--stage`: a bare `migrate` runs `detect`, `system` and `menu` in turn, past the
-tests of steps 5 and 7.
 
 ```mermaid
 flowchart TD
@@ -167,8 +165,7 @@ sudo /usr/local/bin/kernel-updater cleanup -n
 sudo /usr/local/bin/kernel-updater cleanup
 ```
 
-`cleanup` refuses until `migrate --stage finalize` is done. [docs/runbook.md](docs/runbook.md)
-says what its plan means and what to do when it refuses; [docs/cleanup.md](docs/cleanup.md) has
+[docs/runbook.md](docs/runbook.md) says what its plan means and what to do when it refuses; [docs/cleanup.md](docs/cleanup.md) has
 every rule: what it keeps, purges and quarantines, and why.
 
 ### Check that it works
@@ -220,8 +217,8 @@ Results go to stdout and messages to stderr, which never name an identifier's va
 | 78 | Bad configuration, or another stick than the configuration names; for `migrate` and `cleanup`, also another `/boot` or container |
 | 128+N | Interrupted by signal N |
 
-The exception to exit 3: a guard hook that refuses while a kernel is being configured comes after
-the kernel's own postinst, which has moved the links in `/boot` already.
+The exception to exit 3: when a guard hook refuses a kernel's configure, the links in `/boot`
+have moved already, as [docs/internals.md](docs/internals.md#the-hooks) says.
 
 ## What can go wrong
 
@@ -229,10 +226,9 @@ A refusal says why, and in most cases what to do.
 
 | What you see | What to do |
 |---|---|
-| `sha256sum` does not print `OK` | Stop: do not unpack or install that archive |
 | `install.sh` exits 3 naming a file in its way | It was not installed by `install.sh`, or changed since. Move that file away and run it again |
 | `install.sh` exits 3 naming a damaged line of its manifest | Nothing was changed. [docs/internals.md, The installer](docs/internals.md#the-installer) says where the manifest is |
-| Exit 78 naming `/etc/kernel-updater.conf` | A bad line or value, a key set twice, or a file root does not own. The hooks then stop apt too, armed or not. Fix what the message names |
+| Exit 78 naming `/etc/kernel-updater.conf` | A bad line or value, a key set twice, or a file root does not own. The hooks then stop apt too, armed or not. [docs/commands.md](docs/commands.md#configuration) has the rules |
 | A guard hook or apt-guard refuses with exit 3 | See "A guard refuses a kernel change" below |
 | apt-guard refuses a `grub-pc` upgrade | Its install devices must end up empty, never naming the stick: [docs/runbook.md](docs/runbook.md#when-apt-guard-refuses-a-grub-pc-upgrade) says how |
 | A new kernel fails the postinst hook's check | See "A new kernel fails the check" below |
@@ -259,8 +255,8 @@ disarms them, or run `install.sh --uninstall`.
 [docs/runbook.md, When a new kernel fails](docs/runbook.md#when-a-new-kernel-fails) says how to
 fix it, and what to boot if you rebooted already.
 
-Install kernels with apt: a `dpkg -i` of a part of one of Kali's split kernels can run no guard,
-as [docs/internals.md](docs/internals.md#the-hooks) says.
+Install kernels with apt: a `dpkg -i` of a split kernel's `linux-binary` package alone runs no
+guard, as [docs/internals.md](docs/internals.md#the-hooks) says.
 
 ## Where the details are
 
@@ -271,7 +267,8 @@ as [docs/internals.md](docs/internals.md#the-hooks) says.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release.
 - [SECURITY.md](SECURITY.md): how to report a problem, and what the tool trusts.
 - [CONTRIBUTING](https://github.com/Ochsyp/kernel-updater/blob/main/CONTRIBUTING.md): how changes
-  are made, how to run the tests and what they cover.
+  are made and how to run the tests.
+- [docs/testing.md](docs/testing.md): what each test suite runs and covers.
 
 ## Licence
 

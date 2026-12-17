@@ -36,16 +36,14 @@ While `/boot` is not mounted:
    - The hooks refuse a kernel install while `/boot` is not mounted.
    - They check that a new kernel's initrd would boot. When that check fails, see
      [When a new kernel fails](#when-a-new-kernel-fails).
-   - A new kernel moves `/boot/vmlinuz` and `/boot/initrd.img` to itself. The `.old` links move
-     to the kernel they left.
-   - Nothing on the stick's partition 1 changes.
 2. When apt ended without an error, and kernel-updater's hook printed no warning, reboot into
    "Kali GNU/Linux". It boots the new kernel. When the new kernel fails, see
    [When a new kernel fails](#when-a-new-kernel-fails). When apt ended with an error, or the hook
    warned, do not reboot: settle it first, as the message and the README's
    [What can go wrong](../README.md#what-can-go-wrong) say.
 3. Run `sudo /usr/local/bin/kernel-updater check`. No item should fail.
-4. Now and then, purge what old kernels leave behind. Read the plan first, then run it:
+4. Now and then, purge what old kernels leave behind. Purges cannot be rolled back, so read the
+   plan first, then run it:
 
    ```bash
    sudo /usr/local/bin/kernel-updater cleanup -n
@@ -62,8 +60,8 @@ Why `cleanup`:
 
 `cleanup` purges both kinds of leftover, and only kernel packages. apt's own autoremove keeps the
 running kernel and the newest ones, but not always the one `/boot/vmlinuz.old` points at;
-`cleanup` keeps it. [cleanup.md](cleanup.md#what-it-purges-in-short) says what it keeps and why
-it waits for the migration.
+`cleanup` keeps it. [cleanup.md](cleanup.md#what-it-keeps) says what it keeps, and
+[why it waits for the migration](cleanup.md#what-it-purges-in-short).
 
 ### What the plan says
 
@@ -86,7 +84,7 @@ records, as [cleanup.md, The plan](cleanup.md#the-plan) says.
 | `delete quarantine entry RELEASE.STAMP: N days old (quarantine_days 30)` | A quarantined tree that expired |
 | `keep quarantine entry RELEASE.STAMP: ...` | A quarantined tree that stays. The line gives its age, and whether this run marks it seen |
 | `leave quarantine entry RELEASE.STAMP: WHY` or `expire nothing: WHY` | An entry, or the whole quarantine, that expiry leaves alone. An example is one that is a symlink or belongs to another user |
-| `then sync` | The run ends with `sync`, as [cleanup.md](cleanup.md#a-step-that-stops-partway) says |
+| `then sync` | `sync` runs before the last line. The last line says what the run did |
 
 ### Old kernels marked manual
 

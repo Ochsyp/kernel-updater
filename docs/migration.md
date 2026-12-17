@@ -7,13 +7,10 @@ This is the walkthrough for the one-time switch that `kernel-updater migrate` ma
 - from Kali entries that name a kernel version, which every kernel update breaks;
 - to entries that boot the links linux-base keeps in `/boot`.
 
-Afterwards a kernel update changes nothing on the stick's partition 1, and kernel-updater only
-watches.
+Afterwards kernel-updater only watches, as the README's
+[How it works](../README.md#how-it-works) says.
 
 Do the steps in order, and do not skip a test. Each stage builds on the one before.
-
-The system, menu and finalize stages each keep a backup, which `kernel-updater migrate --rollback`
-restores, as [Rolling back](#rolling-back) says.
 
 Always name a `--stage`: a bare `migrate` runs detect, system and menu in turn, past the tests of
 steps 5 and 7.
@@ -56,12 +53,8 @@ In Windows:
 - Eject the stick before you boot from it natively. Before a boot in the VM, leave it plugged
   in: VMware takes BOOT from Windows then.
 
-A mount that kernel-updater makes itself never writes a volume that Windows hibernated, kept in
-its cache or left unclean. It exports the files instead, and says why. A share at `p1_path`, or a
-read-write mount that root made, is written as it is.
-
-With `--write-fat`, a FAT volume left unclean makes the run refuse (exit 3) instead. Then
-nothing is written or exported.
+Otherwise kernel-updater exports the files instead of writing them, or with `--write-fat`
+refuses, as [internals.md, Partition 1](internals.md#partition-1) says.
 
 ## 3. Install kernel-updater
 
@@ -136,8 +129,8 @@ A second question offers to empty grub-pc's install devices, for the reason the 
 [When apt-guard refuses a grub-pc upgrade](runbook.md#when-apt-guard-refuses-a-grub-pc-upgrade)
 gives. Answer yes unless you know better. The old answer is kept nowhere, since it names devices.
 
-When the stage refuses because only one installed kernel would boot, `/boot` holds another
-kernel's image, such as an older kernel whose initrd lacks the key files. Rebuild that kernel's
+The stage refuses when only one installed kernel would boot and `/boot` also holds the image of
+another, such as an older kernel whose initrd lacks the key files. Then rebuild that kernel's
 initrd as the runbook's [Rebuild one kernel's initrd](runbook.md#rebuild-one-kernels-initrd)
 says, or remove the kernel, first.
 
@@ -211,15 +204,9 @@ changed it since, such as MultiBootUSB adding an ISO from Windows. Look at `grub
 stick before you answer, since what changed outside the Kali submenu stays. `tripwire` then
 reports that change until step 11 records it.
 
-The files go to `output_dir` instead in these cases:
-
-- in the VM with `deploy` `auto`, the default, or `direct`, unless `--write-fat` writes a FAT
-  partition 1;
-- on a FAT partition 1 without `--write-fat`;
-- with `--deploy export`.
-
-Then carry the export to Windows and copy it to the stick, as
-[the next section](#carrying-an-export-to-windows) shows. Until step 11, check's `tripwire` fails
+The stage may export the files to `output_dir` instead, as
+[internals.md, Partition 1](internals.md#partition-1) says when. Then carry the export to Windows
+and copy it to the stick, as [the next section](#carrying-an-export-to-windows) shows. Until step 11, check's `tripwire` fails
 for the two files when a baseline is stored.
 
 ### Carrying an export to Windows
@@ -508,10 +495,8 @@ On a FAT partition 1, in the VM, add `--write-fat` and do steps A to D around it
 stage exports `grub.cfg`: carry it to Windows as
 [step 8](#carrying-an-export-to-windows) shows, and copy it into `BOOT:\multibootusb\grub\`.
 
-When it writes partition 1, finalize updates the baseline of check's tripwire, as
-[commands.md, The stages](commands.md#the-stages) says. It names each file that differs from a
-stored baseline, such as a `grub.cfg` and `kali.cfg` copied from an export, or a GRUB file that
-changed. The tripwire keeps reporting those until step 11.
+When it writes partition 1, finalize names each file that differs from a stored baseline, as
+[commands.md, The stages](commands.md#the-stages) says. Step 11 looks at them.
 
 ## 11. Record the baseline
 
@@ -573,8 +558,8 @@ k=$(readlink /boot/vmlinuz) && k=${k##*vmlinuz-} &&
 ```
 
 The menu stage refuses `live` and `forensic` while the initrd lacks overlayroot. After the
-finalize stage, the menu stage does not rewrite `kali.cfg`. So add them before finalize, or
-roll finalize back first.
+finalize stage, the menu stage does not rewrite `kali.cfg`. So add them before finalize, as
+[step 8](#8-write-the-new-menu) says.
 
 On some kernels, as 7.1.5 with overlayroot 0.18, overlayroot builds its layer read-only, since
 the entries keep `ro` on the kernel line. overlayfs refuses to make it writable later. The
@@ -666,7 +651,8 @@ recovery.
 rolled back yet: finalize, then menu, then system. `-n` shows what it would restore.
 [commands.md, Rollback](commands.md#rollback) says how it picks and checks the backup.
 
-- **finalize**: `grub.cfg` gets its legacy entries back.
+- **finalize**: `grub.cfg` gets its legacy entries back. It is exported in the same cases as
+  for menu, below; copy it the same way.
 - **menu**: `grub.cfg` is as it was before, with the old entries, which boot kernels by their
   versions.
   - Once `/boot` holds none of the kernels they name, the rollback refuses (exit 3). That
@@ -675,8 +661,7 @@ rolled back yet: finalize, then menu, then system. `-n` shows what it would rest
   - `kali.cfg` stays on partition 1, unused. Check's `kali-menu` item fails until you delete it
     from Windows or run the menu stage again.
   - In the VM, with `--deploy export`, or on a FAT partition 1 without `--write-fat`, the old
-    `grub.cfg` is exported. It is exported also when the stick holds it already, so that the
-    menu stage's export is gone from `output_dir`. Copy it as
+    `grub.cfg` is exported. Copy it as
     [Carrying an export to Windows](#carrying-an-export-to-windows) says.
 - **menu, run again**: a run that wrote `kali.cfg` alone puts back the `kali.cfg` it replaced.
   One that wrote a missing `kali.cfg` leaves it, since `grub.cfg` sources it.

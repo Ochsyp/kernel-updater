@@ -15,7 +15,7 @@ Each version is the GitHub release `vX.Y.Z`.
 - README, CONTRIBUTING and SECURITY say each thing once where they can. README's Testing section
   moved to CONTRIBUTING, Checks. Rows and paragraphs that retold another section point to it.
 - A guard, a condition or a warning stays where the reader acts.
-- Three sentences now agree with the rest: the kernel hooks run from a kernel package's maintainer
+- Two sentences now agree with the rest: the kernel hooks run from a kernel package's maintainer
   scripts, and the guest writes partition 1 itself with `--write-fat`.
 - The quarantine's days count from the first `cleanup` run that went ahead, as the rest says.
 - README's indexes name a thing in one clause and link to its section. That holds for the

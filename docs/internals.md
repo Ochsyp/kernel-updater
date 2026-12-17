@@ -301,7 +301,7 @@ is the baseline and `cleanup`'s quarantine, whose module trees stay whole.
 
 | Exit | When |
 |---|---|
-| 3 | Before changing anything, a file in its way was not installed by it or has changed since. Move that file away and run it again |
+| 3 | Before changing anything, a file in its way was not installed by it or has changed since |
 | 3 | A line of the manifest is damaged; nothing is changed |
 | 66 | Its folder lacks a file |
 | 75 | Another run holds the tool's lock |

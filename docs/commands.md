@@ -9,8 +9,7 @@ commands in; [internals.md](internals.md#partition-1) says how partition 1 is re
 - [baseline](#baseline): records the stick's boot code for check's tripwire.
 - [migrate](#migrate): the one-time switch to the link-based menu.
 - [cleanup.md](cleanup.md): `cleanup`, which purges what old kernels left, has a page of its own.
-- [Configuration](#configuration): the keys of `/etc/kernel-updater.conf`, and how to arm the
-  hooks by hand.
+- [Configuration](#configuration): the keys of `/etc/kernel-updater.conf`; arming the hooks.
 
 ## lint
 
@@ -57,14 +56,13 @@ The last seven items look at the stick's partition 1. `check` reads it as a read
 exits, also when interrupted. `--no-partition` skips all seven and leaves partition 1 alone.
 
 The six items after `p1-identity` skip, saying why, when partition 1 cannot be found from
-`/boot`, is another than the configuration names, or cannot be read. Another partition 1 is never
-read.
+`/boot`, is another than the configuration names, or cannot be read. No other is ever read.
 
 | Item | Checks |
 |---|---|
 | `boot-mounted` | `/boot` is a mount point of its own. Fails when it is not |
 | `boot-identity` | `/boot` and its LUKS container are the ones `boot_fs_uuid` and `boot_luks_uuid` name. Fails otherwise, or when `cryptsetup` cannot read the container. Warns while `boot_fs_uuid` is unset |
-| `boot-shadowed` | Nothing hides under the `/boot` mount point, such as a kernel installed while `/boot` was unmounted. Warns with their count. Fails when its bind mount cannot be removed |
+| `boot-shadowed` | Nothing hides under the `/boot` mount point, such as a kernel installed while `/boot` was unmounted. Warns with the number of entries. Fails when its bind mount cannot be removed |
 | `kernel-img` | `/etc/kernel-img.conf` has linux-base keep the links in `/boot` (`link_in_boot = yes`). Warns while it does not, or while `do_symlinks` is off |
 | `boot-links` | `vmlinuz`, `vmlinuz.old`, `initrd.img` and `initrd.img.old` in `/boot` are relative links that reach non-empty files in `/boot`. Fails otherwise |
 | `stale-root-links` | No `vmlinuz*` or `initrd.img*` entries are left in `/`, where no kernel install updates them. Warns about them |
@@ -79,7 +77,7 @@ read.
 | `grub-version` | The stick's GRUB, as `multibootusb/grub/i386-pc/normal.mod` names it, is no older than `grub_floor` (below); fails otherwise. Warns while its version is unknown. Names a higher floor it allows |
 | `tripwire` | The stick's boot code, as [baseline](#baseline) lists it, matches the baseline `kernel-updater baseline` recorded. Fails naming what changed, is new or is missing. Warns while no baseline is stored |
 | `deployed` | The files that `SHA256SUMS` in `output_dir` lists match those on partition 1. Fails naming each that differs or is missing, or on a damaged `SHA256SUMS`. Skips while nothing was exported |
-| `kali-cfg` | `multibootusb/grub/kali.cfg` passes `lint` with the stick's own command and module lists. Fails on errors or a symlink on its way; warns on warnings. Skips while it is missing |
+| `kali-cfg` | `multibootusb/grub/kali.cfg` passes `lint` with the stick's own command and module lists. Fails on errors or a symlink on its way; warns on warnings. Skips until the menu stage writes it |
 | `kali-menu` | `grub.cfg` sources `kali.cfg` through the block `migrate` writes, and `kali.cfg` exists. Skips while neither is there; warns while the legacy entries remain. Fails otherwise (below) |
 | `boot-menu` | Says which menu booted the running kernel, and which hypervisor runs this system (`none` on bare metal). Only reports: `ok`, or a skip when it cannot tell (below) |
 
@@ -110,10 +108,10 @@ Details of some items:
   menu cannot be read or is a symlink. `migrate --write-fat` writes FAT only when this item says
   the stick's menu booted the kernel.
 
-Results go to stdout as aligned `STATUS ITEM DETAIL` lines, or with `--porcelain` as
-`ITEM<TAB>STATUS<TAB>DETAIL`. A summary goes to stderr. `check` exits 0 when no item fails, or
-with `--strict` warns, and 2 otherwise. It exits 64 on a usage error, 77 when not run as root and
-78 on a bad configuration.
+Results go to stdout as aligned `STATUS ITEM DETAIL` lines, or `ITEM<TAB>STATUS<TAB>DETAIL` with
+`--porcelain`; a summary goes to stderr. `check` exits 0 when no item fails and, with `--strict`,
+none warns; otherwise 2. It exits 64 on a usage error, 77 when not run as root and 78 on a bad
+configuration.
 
 ## baseline
 
@@ -143,10 +141,10 @@ It refuses with 78, before it reads anything, while `disk_ptuuid` or `p1_fs_uuid
 names another stick. It exits 66 when partition 1 cannot be found or read, or holds none of the
 files `baseline.list` names.
 
-It reads partition 1 read-only. It prints how the boot code differs from the stored baseline:
-`same` with a count, then each `changed`, `new` and `missing` entry. When no baseline is stored,
-it prints `baseline none`. Then it asks before it records the new one, as the README's
-[Use it](../README.md#use-it) says of every command that changes the system. When nothing changed since the stored baseline, it says so and asks nothing.
+It reads partition 1 read-only. It prints how the boot code differs from the stored baseline: `same`
+with a count, then each `changed`, `new` and `missing` entry, or `baseline none` when none is
+stored. Then it asks before it records the new one, as [Use it](../README.md#use-it) says. When
+nothing changed, it says so and asks nothing.
 
 `--show` changes nothing, takes no lock and exits 0. It prints:
 
@@ -323,6 +321,8 @@ another run than the newest. The rollback:
 
 - refuses (3) a backup that does not match its `MANIFEST` or holds anything else;
 - puts back what that run changed, from the backup;
+- in export mode exports what it puts back, even when the stick holds it already, so that
+  `output_dir` no longer holds the stage's own export;
 - then renames the directory to `STAMP.rolled-back`.
 
 What each stage's rollback puts back, exports and leaves, and when it refuses, is in
@@ -376,7 +376,7 @@ drops any variant that `menu_variants` does not list.
 
 ### Arm the hooks by hand
 
-`migrate --stage detect` arms the hooks. To arm them yourself, mount `/boot`, then:
+To arm the hooks without `migrate --stage detect`, mount `/boot`, then:
 
 1. When `/etc/kernel-updater.conf` does not exist yet, start from the example config. Run this
    in the folder that holds the unpacked release, with `v` set to its version as in the README's
