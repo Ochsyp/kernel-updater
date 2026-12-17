@@ -28,7 +28,7 @@ holds for the maintainer too.
    denylist terms and rule pack hits, and never prints them.
 6. Start the next phase only after the pull request is merged.
 
-One pull request holds one phase or one change.
+One pull request holds one change.
 
 The maintainer works on this repository only on a machine with the maintainer's git
 configuration, never in a hosted environment such as a codespace or a cloud workspace. Guard rails
@@ -249,7 +249,7 @@ GitHub Actions builds each release, and only the maintainer publishes it, in the
 
 ```mermaid
 flowchart TD
-  A["release-prepare: pull request<br>chore/release-X.Y.Z"] --> B["Maintainer reviews<br>and squash-merges it"]
+  A["Pull request chore/release-X.Y.Z<br>with release-prepare's changes"] --> B["Maintainer reviews<br>and squash-merges it"]
   B --> C["release workflow: checks, build,<br>draft release vX.Y.Z"]
   C --> D{"Is the draft right?"}
   D -->|no| E["Fix pull request<br>fix/release-X.Y.Z-slug, rerun"]
@@ -258,15 +258,16 @@ flowchart TD
   F --> G["verify job checks<br>the published release"]
 ```
 
-1. `.github/standard/bin/release-prepare` writes the release pull request `chore/release-X.Y.Z`:
-   `VERSION`, the `VERSION_COPY` files, and the `CHANGELOG.md` section with its links. Its body
-   names the dependency updates since the last release. CI checks the version, the date and the
-   links.
+1. On a branch `chore/release-X.Y.Z` from an up-to-date `main`, run
+   `.github/standard/bin/release-prepare X.Y.Z`. It writes `VERSION`, the `VERSION_COPY` files
+   and the `CHANGELOG.md` section with its links. It prints the pull request's body, which names
+   the dependency updates since the last release. Commit, push and open the pull request with
+   that body. CI checks the version, the date and the links.
 
    For a zip, tar or stack release, the dry run of the `release` workflow builds it twice and
    compares the builds. It runs on every pull request that touches the release files:
-   `VERSION`, `.gitattributes`, the config, the `release` and `image` workflows, and
-   `.github/standard/bin/release-*` or `ci/release-*`.
+   `VERSION`, `.gitattributes`, the config, the `release` and `image` workflows,
+   `.github/standard/bin/release-*`, the `lib.bash` and `conf` they use, or `ci/release-*`.
 2. The maintainer reviews and squash-merges it. The push to `main` that changes `VERSION` runs
    the `release` workflow on that commit:
    - the checks of `ci`;
@@ -296,8 +297,8 @@ or deletes a published one.
 A release `vX.Y.Z` holds:
 - `kernel-updater-X.Y.Z.tar.gz`: the tree at the tag in the folder `kernel-updater-X.Y.Z/`, with
   the release manifest `kernel-updater-release.json` added. It leaves out what `.gitattributes`
-  keeps out of archives: `.github/`, `.githooks/`, `ci/`, `tests/`, `CONTRIBUTING.md` and the
-  editor and git settings;
+  keeps out of archives: `.github/`, `.githooks/`, `ci/`, `tests/`, `CONTRIBUTING.md`,
+  `docs/writing.md` and the editor and git settings;
 - `kernel-updater-release.json` as an asset of its own, byte for byte the archive's;
 - `SHA256SUMS`, with the SHA-256 of both.
 

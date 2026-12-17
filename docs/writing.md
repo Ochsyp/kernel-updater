@@ -56,9 +56,9 @@ A reader who has never seen the file is the goal, not a short file. Keep one lin
 | # | Rule | Who checks |
 |---|---|---|
 | 1 | A sentence that names three or more parallel things becomes a list | `doc-check`: a sentence holds at most 30 words |
-| 2 | A list whose items share two or more attributes becomes a table | the reviewer |
+| 2 | A list whose items share two or more attributes becomes a table | the reviewer; `doc-check`: a table cell holds at most 30 words |
 | 3 | A paragraph or list item makes one point | `doc-check`: at most 80 words |
-| 4 | A flow of four or more steps with a branch, a lifecycle, or three or more parts that talk gets a diagram | the reviewer |
+| 4 | A flow of four or more steps with a branch, a lifecycle, or three or more parts that talk gets a diagram; a command block stops at its first failure | the reviewer |
 | 5 | A README follows a fixed order | `doc-check`: the first screen and the section order |
 | 6 | A term is explained where it first appears; internal codes stay out of user documents | the reviewer; `doc-check` finds the codes |
 | 7 | Each kind of file stays within a length budget | `doc-check` |
@@ -82,6 +82,10 @@ Before the push:
 
 A list such as "**Hold** holds the project; **Hold all** holds every project…" becomes a table
 with the columns Button, What it does and Asks first.
+
+A cell holds at most 30 words, counted as a sentence is. When a cell grows past that, move the
+detail below the table, or split the row. A `|` inside a cell, also in code, is written `\|`:
+GitHub ends the cell at any other.
 
 ### Rule 3: one point per paragraph
 
@@ -111,6 +115,22 @@ flowchart LR
 2. Open a pull request.
 3. When CI fails, fix it on the branch; when it passes, the pull request is reviewed and merged.
 
+A block of commands is a flow too. A reader pastes it as a whole, so it stops at the first
+failure. Join the commands with `&&`, or end the block at the check and say what to do when it
+fails. Before, `make install` runs even when the build failed:
+
+```sh
+./configure
+make
+sudo make install
+```
+
+After:
+
+```sh
+./configure && make && sudo make install
+```
+
 ### Rule 5: the README order
 
 1. **What it is:** two sentences under the `#` heading, on what it does and who it is for. They
@@ -138,8 +158,11 @@ The Licence section is needed only where the repository has a `LICENSE` file.
 ### Rule 6: terms and internal codes
 
 - Explain a term where it first appears, or link to where it is explained.
-- Keep internal codes out of the README, SECURITY and docs/: a request number such as `r12`, a
-  `phase 3` or a `note 5`. Say what the code stands for instead.
+- Keep internal codes out of the README, SECURITY, docs/ and the new lines of `CHANGELOG.md`,
+  which become the release notes. Such a code is a number like `r12`, `d3`, `c5` or `i14`, an
+  answer like `Q2 = A`, a `phase 3` or a `note 5`. Say what the code stands for instead.
+- A name that only looks like a code, such as `i386` or `c99`, passes; put any other in a code
+  span.
 
 ### Rule 7: length budgets
 
@@ -149,7 +172,7 @@ The Licence section is needed only where the repository has a `LICENSE` file.
 | CONTRIBUTING, without the standard's blocks | 200 lines | move the rest to docs/ |
 | SECURITY, without the standard's blocks | 120 lines | cut, or link to the README |
 | a docs page | 400 lines, with an overview at the top | split it |
-| a runbook, such as a setup or a migration | no limit; a map and a progress list at the top | — |
+| a runbook, such as a setup or a migration, marked with the line `<!-- doc-check: runbook -->` | no limit; a map and a progress list at the top | — |
 | a new CHANGELOG bullet | 3 lines | link to the README section |
 
 What moves out of a README, and what is deleted:
@@ -165,6 +188,10 @@ What moves out of a README, and what is deleted:
 | history | deleted |
 | what the code already says | deleted |
 
+The lines inside a Mermaid diagram count in no budget: its steps are in the text below it (rule
+4), and they count there. Its two fence lines count, and a diagram that is never closed counts to
+the end of the file.
+
 Past CHANGELOG releases stay as they are; the rules apply to new bullets. `changelog-entry` still
 holds each added line to 100 columns.
 
@@ -174,9 +201,11 @@ holds each added line to 100 columns.
 Markdown file under docs/, and the `[Unreleased]` section of CHANGELOG.md. It skips:
 
 - code blocks, Mermaid diagrams included;
-- the prose of tables, though not their links;
 - HTML comments;
 - the standard's blocks and copies, which repo-standard checks.
+
+It reads a table cell by cell, for long cells, links and internal codes, but not as sentences
+or paragraphs.
 
 Each finding names the file, the line and the check:
 
@@ -184,13 +213,14 @@ Each finding names the file, the line and the check:
 |---|---|---|
 | `sentence` | a sentence of more than 30 words (rule 1) | split it, or make a list |
 | `paragraph` | a paragraph or list item of more than 80 words (rule 3) | one point each; a list or a table |
+| `table-cell` | a table cell of more than 30 words (rule 2); the finding names its column | move the detail below the table, or split the row |
 | `heading-depth` | a `####` heading or deeper | fold it into its `###` section, or split the page |
 | `readme-start` | a README that does not open with its `#` heading and the intro (rule 5) | two sentences under the heading, before the first `##` |
 | `readme-order` | a rule 5 section that is missing or out of order | add or move the section; see the heading table |
 | `length` | a file or a new CHANGELOG bullet over its budget (rule 7) | move, split or cut |
 | `link` | a relative link to no tracked file or folder, or to no heading | fix the path or the anchor |
 | `archive-link` | a link from a file that ships to one that `export-ignore` keeps out of the release archive | link to its page on GitHub instead |
-| `internal-code` | `r12`, `phase 3` or `note 5` in the README, SECURITY or docs/ (rule 6) | say what it stands for |
+| `internal-code` | `r12`, `Q2 = A`, `phase 3` or `note 5` in the README, SECURITY, docs/ or a new CHANGELOG line (rule 6) | say what it stands for |
 
 How it counts:
 
@@ -198,6 +228,9 @@ How it counts:
   link counts by its text.
 - A sentence ends at `.`, `!` or `?`, and at the end of a list item. `e.g.` and `i.e.` do not end
   one.
+- A table is a header row, a delimiter row such as `|---|---|` with as many cells, and the rows
+  below, each line starting with `|`. Its header cells count too; a cell past the last heading is
+  not shown, so not read.
 - A docs page that holds the line `<!-- doc-check: runbook -->` is a runbook, with no length
   budget.
 
@@ -208,8 +241,11 @@ with `BASE`: a commit, or a remote's name for its default branch (default: `orig
 is the branch's when:
 
 - one of its lines changed, as when a paragraph gets one more sentence;
-- it is a finding of the whole file, as a length budget, and the file changed;
 - the merge base does not have it, as a link to a file that the branch moved.
+
+A finding of the whole file, as a length budget, is the branch's only when the merge base has none
+with the same text, as when the file grows. So a sync that rewrites a block of an over-long file
+brings none.
 
 A moved or renamed document counts as new, with all its findings. The output ends with how many
 older findings it hides; `doc-check` without `--changed` lists them all. Without a merge base, or
