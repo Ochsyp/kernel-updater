@@ -33,6 +33,24 @@ Each version is the GitHub release `vX.Y.Z`.
   command's details moved to docs/commands.md, docs/cleanup.md and docs/internals.md.
 - Repository standard 2.2.1: the copies and blocks of this release.
 
+### Fixed
+
+- In Windows, the release is unpacked only when its SHA-256 matches. Copying an export refuses
+  a folder that exists already.
+- The runbook's initrd rebuild never overwrites the copy kept in `/root`, and boots only when
+  check's `initrd` item is `ok`. Restoring a module tree removes nothing when the move fails.
+- The runbook reboots after an update only when kernel-updater's hook printed no warning, as the
+  README says. The README's diagram shows the warning with `verify_action = warn`.
+- The guides say what a wrong detect key stops, list `linux-base` among the packages apt-guard
+  watches, and quote log lines with their `kernel-updater:` prefix. Arming the hooks by hand
+  sets `boot_fs_uuid` before the check.
+- docs/migration.md adds an optional check of a release's attestation with `gh attestation
+  verify`.
+- Two messages no longer tell you to start the VM "through the launcher", which no guide
+  explains.
+- `ci/test` now fails when either `grub-script-check` or `pwsh` is missing, not only when both
+  are.
+
 ## [1.0.1] - 2026-11-29
 
 Fixes and one Windows script for 1.0.0. Install it over 1.0.0 the same way; nothing is to be

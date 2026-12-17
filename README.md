@@ -86,7 +86,7 @@ boots those links. From then on a kernel update changes nothing on the stick's p
 
 ```mermaid
 flowchart TD
-  A["sudo apt update, then<br>sudo apt full-upgrade"] --> B{"apt-guard: does the run change kernel<br>or initramfs-tools packages while /boot<br>is not the one the config names?"}
+  A["sudo apt update, then<br>sudo apt full-upgrade"] --> B{"apt-guard: does the run change kernel,<br>linux-base or initramfs-tools packages while<br>/boot is not the one the config names?"}
   B -->|yes| R["apt refuses the run;<br>nothing changes"]
   B -->|no| C{"preinst hook: is the<br>configured /boot mounted?"}
   C -->|no| H["The hook refuses;<br>a new kernel is not installed"]
@@ -95,12 +95,14 @@ flowchart TD
   P -->|no| M["Half-configured: mount that /boot,<br>then dpkg --configure -a"]
   P -->|yes| E{"postinst hook: does the new<br>initrd hold what boot needs?"}
   E -->|"no, with verify_action = fail"| F["Half-configured: do not reboot;<br>fix it, as What can go wrong says"]
+  E -->|"no, with verify_action = warn"| W["The hook warns, apt goes on;<br>do not reboot, fix it first"]
   E -->|yes| G["Reboot: the stick's menu boots /vmlinuz,<br>or /vmlinuz.old as the previous kernel"]
 ```
 
 1. With `/boot` unlocked and mounted, you run `sudo apt update`, then `sudo apt full-upgrade`.
-2. Before dpkg starts, apt-guard refuses a run that changes kernel or initramfs-tools packages
-   while `/boot` is not the filesystem `boot_fs_uuid` names. A refused run changes nothing.
+2. Before dpkg starts, apt-guard refuses a run that changes kernel, linux-base or initramfs-tools
+   packages while `/boot` is not the filesystem `boot_fs_uuid` names. A refused run changes
+   nothing.
 3. Before dpkg unpacks a kernel, the preinst hook checks `/boot` again. This covers a `dpkg -i`
    of a `linux-image` package too.
 4. The kernel's own postinst has linux-base move the links: `vmlinuz` and `initrd.img` to the new

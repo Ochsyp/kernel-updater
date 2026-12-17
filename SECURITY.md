@@ -29,8 +29,8 @@ seams that only `KU_TEST=1` opens.
 The tool runs as root, from the command line and from the kernel hooks, which a kernel package's
 maintainer scripts run.
 apt-guard runs as root on every apt run that starts dpkg, and starts the tool only when the run
-touches kernel, initramfs-tools or grub-pc packages. A change merged here reaches root on the
-stick's Kali once it is installed there by hand.
+touches kernel, linux-base, initramfs-tools or grub-pc packages. A change merged here reaches
+root on the stick's Kali once it is installed there by hand.
 
 Partition 1 is FAT or NTFS, which Windows, and any user who mounts it, can change. The tool
 follows no symlink there, writes it only through its safe writer, and check's tripwire reports a

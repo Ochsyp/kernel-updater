@@ -1,0 +1,9 @@
+#!/bin/bash
+# ci/need-tools of kernel-updater: fails, naming each one, unless every program given is on PATH.
+# `command -v a b` succeeds when any one of them is found, so ci/test checks them one by one here.
+set -uo pipefail
+status=0
+for tool in "$@"; do
+    command -v "$tool" > /dev/null || { printf 'ci/need-tools: %s is not on PATH\n' "$tool" >&2; status=1; }
+done
+exit "$status"

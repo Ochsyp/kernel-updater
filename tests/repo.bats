@@ -35,10 +35,24 @@ SCAN="$REPO_DIR/.githooks/privacy-scan"
     cd "$REPO_DIR"
     local f
     for f in install.sh bin/kernel-updater lib/kernel-updater/apt-guard \
-        hooks/kernel/*.d/* contrib/initramfs/overlayroot-rw ci/test ci/system ci/release-check; do
+        hooks/kernel/*.d/* contrib/initramfs/overlayroot-rw ci/test ci/need-tools ci/system ci/release-check; do
         run git ls-files -s -- "$f"
         [[ "$output" == "100755 "* ]] || { printf '%s is not stored executable: %s\n' "$f" "$output" >&2; return 1; }
     done
+}
+
+@test "ci/need-tools fails, naming it, when one of the programs is missing" {
+    local bin="$BATS_TEST_TMPDIR/bin"
+    mkdir -p "$bin"
+    printf '#!/bin/sh\nexit 0\n' > "$bin/ku-present"
+    chmod +x "$bin/ku-present"
+    PATH="$bin:$PATH" run --separate-stderr "$REPO_DIR/ci/need-tools" ku-present ku-absent
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == *"ku-absent"* && "$stderr" != *"ku-present"* ]]
+    PATH="$bin:$PATH" run --separate-stderr "$REPO_DIR/ci/need-tools" ku-absent ku-present
+    [ "$status" -eq 1 ]
+    PATH="$bin:$PATH" run --separate-stderr "$REPO_DIR/ci/need-tools" ku-present
+    [ "$status" -eq 0 ]
 }
 
 @test "The example configs pass grub-script-check" {

@@ -837,8 +837,8 @@ ku_fat_clean() {
         KU_DK_PROBLEM+=" Windows check it with chkdsk X: /f, then run again"
     elif (( !(entry & clean) )); then
         KU_DK_PROBLEM="the volume was not unmounted cleanly, as while Windows uses it: shut the"
-        KU_DK_PROBLEM+=" VM down, close what uses BOOT in Windows, start the VM again through the"
-        KU_DK_PROBLEM+=" launcher, and run again"
+        KU_DK_PROBLEM+=" VM down, close what uses BOOT in Windows, start the VM again, and run"
+        KU_DK_PROBLEM+=" again"
     elif (( !(entry & sound) )); then
         KU_DK_PROBLEM="the volume has disk errors marked: let Windows check it with chkdsk X: /f,"
         KU_DK_PROBLEM+=" then run again"
@@ -856,8 +856,8 @@ _ku_fat_refuse() {
 # ku_deploy_resolve for a FAT partition 1 with --write-fat, whose deploy is NAME. Writes only
 # when all of these hold, and exits 3 otherwise: deploy is auto or direct, as the write goes
 # through a mount of its own; nothing has partition 1 mounted yet; systemd-detect-virt names
-# VMware, whose launcher gives the VM the stick, and in which the user's boot test showed that
-# the stick's menu boots Kali; the running kernel's command line ends a linux line of the
+# VMware, which gives the VM the stick, and under which a boot test showed that the stick's
+# menu boots Kali; the running kernel's command line ends a linux line of the
 # stick's menu and none of /boot/grub/grub.cfg, so that the menu it writes is the one that
 # boots; and the volume was left clean (ku_fat_clean). Then sets KU_DK_DEPLOY to direct and
 # KU_DK_FAT_RW to 1, with KU_DK_ROOT on a read-only mount of its own, which ku_p1_fat_rw mounts

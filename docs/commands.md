@@ -356,19 +356,20 @@ case. Paths lose their trailing slashes. Lists of variants lose the blanks aroun
 
 ### Arm the hooks by hand
 
-`migrate --stage detect` arms the hooks. To arm them yourself, mount `/boot` and set
-`boot_fs_uuid` in `/etc/kernel-updater.conf` to the UUID that `findmnt -n -o UUID /boot` prints.
-A bad line in that file stops apt with 78, so edit it with care.
+`migrate --stage detect` arms the hooks. To arm them yourself, mount `/boot`, then:
 
-When the file does not exist yet, start from the example config. Run this in the folder that
-holds the unpacked release, with `v` set to its version as in the README's install commands. It
-replaces the file, so never run it once `detect` has filled the file in:
+1. When `/etc/kernel-updater.conf` does not exist yet, start from the example config. Run this
+   in the folder that holds the unpacked release, with `v` set to its version as in the README's
+   install commands. It replaces the file, so never run it once `detect` has filled the file in:
 
-```bash
-sudo install -m 0644 "kernel-updater-$v/examples/kernel-updater.conf" /etc/kernel-updater.conf
-```
+   ```bash
+   sudo install -m 0644 "kernel-updater-$v/examples/kernel-updater.conf" /etc/kernel-updater.conf
+   ```
 
-Then `sudo /usr/local/bin/kernel-updater check` should report `boot-identity` as `ok`.
+2. Set `boot_fs_uuid` in that file to the UUID that `findmnt -n -o UUID /boot` prints. The
+   example has the line commented out; remove its `#`. A bad line in the file stops apt with 78,
+   so edit it with care.
+3. Run `sudo /usr/local/bin/kernel-updater check`. It should report `boot-identity` as `ok`.
 
 To have `check` make sure that partition 1 is the stick's, set `disk_ptuuid` and `p1_fs_uuid`.
 They are the PTUUID of the stick and the UUID of its partition labelled BOOT, as

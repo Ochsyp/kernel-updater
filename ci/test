@@ -9,7 +9,7 @@ PATH=$(.github/standard/bin/install-tools bats):$PATH
 PATH=$(.github/standard/bin/install-tools shellcheck):$PATH
 sudo apt-get update -qq
 sudo apt-get install -y -qq --no-install-recommends grub-common mawk gawk
-command -v grub-script-check pwsh > /dev/null
+ci/need-tools grub-script-check pwsh
 tap=${RUNNER_TEMP:-${TMPDIR:-/tmp}}/tests.tap
 status=0
 bats --tap tests/ | tee "$tap" || status=1

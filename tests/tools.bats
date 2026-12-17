@@ -126,7 +126,7 @@ run_on_stick() {
     [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&2; return 1; }
     [[ "$output" == *"Copied BOOT (Q:) multibootusb\\grub to: $copies/stick-grub-"* ]]
     [[ "$output" == *"Files: 2 on the stick, 2 in the copy"* ]]
-    [[ "$output" == *"The copy matches the stick. Next: start the VM through the launcher." ]]
+    [[ "$output" == *"The copy matches the stick. Next: start the VM." ]]
     copy=$(find "$copies" -mindepth 1 -maxdepth 1 -type d)
     [[ "$copy" == "$copies/stick-grub-"* ]]
     # Beside the copy, not in it, A notes which stick it is of.
@@ -354,7 +354,7 @@ make_stick() {
     [ "$status" -eq 0 ] || { printf '%s\n' "$output" >&2; return 1; }
     [[ "$output" == *"Copied BOOT (no drive letter) multibootusb\\grub to: "*stick-grub-* ]]
     [[ "$output" == *"Files: 2 on the stick, 2 in the copy"* ]]
-    [[ "$output" == *"The copy matches the stick. Next: start the VM through the launcher."* ]]
+    [[ "$output" == *"The copy matches the stick. Next: start the VM."* ]]
     copy=$(find "$copies" -mindepth 1 -maxdepth 1 -type d)
     [ "$(< "$copy.stick")" = 1234 ]
     cmp "$BATS_TEST_TMPDIR/old.cfg" "$copy/grub.cfg"
