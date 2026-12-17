@@ -3,16 +3,18 @@
 # It holds the documents to docs/writing.md, whose table "What doc-check checks" explains each
 # finding and how to fix it. It reads README.md, CONTRIBUTING.md, SECURITY.md, docs/**/*.md and
 # the [Unreleased] section of CHANGELOG.md; in repo-standard (ROLE=source) also the blocks and
-# the copied README and pull request template. It skips code blocks, tables (but not their links),
-# HTML comments, the standard's blocks and, outside repo-standard, the MANIFEST's copies.
+# the copied README and pull request template. It skips code blocks, HTML comments, the
+# standard's blocks and, outside repo-standard, the MANIFEST's copies. A table is read cell by
+# cell, not as sentences, and the lines inside a Mermaid diagram count in no length budget.
 #   doc-check [--rev REV] [--changed [BASE]] [--warn]
 #     --rev REV         check the commit REV, not the tracked files of the work tree
 #     --changed [BASE]  show only the findings that are new since the merge base with BASE: a
 #                       commit, or a remote's name for its default branch (default: origin). A
 #                       finding is old when its lines are unchanged and the merge base has it
-#                       too; the output says how many it hides. Without a merge base it shows
-#                       every finding, with a note; so it does when it cannot check the
-#                       merge base.
+#                       too, and a finding of the whole file, as a length budget, when the
+#                       merge base has it with the same text. The output says how many it
+#                       hides. Without a merge base it shows every finding, with a note; so it
+#                       does when it cannot check the merge base.
 #     --warn            show each finding as a warning and exit 0, whatever DOC_CHECK says
 # Each finding is a line "FILE:LINE: CHECK: TEXT" on stdout, or an annotation in Actions.
 # DOC_CHECK in .github/standard.conf (of the work tree, or of REV) sets the mode: warn (the
@@ -73,10 +75,10 @@ fi
 gitdir=$(git rev-parse --absolute-git-dir) || cant "cannot find the git folder"
 
 # scan OID DIR: the findings of the commit OID, or of the work tree when OID is empty, as lines
-# "FILE<tab>FIRST<tab>LAST<tab>CHECK<tab>TEXT" in DIR/found, where FIRST to LAST are the lines
-# that make the finding; and the DOC_CHECK of that config in DIR/mode. It runs in a subshell of
-# its own, so it is free to cd and to set what it needs. Its body is not indented, so that the
-# awk program keeps to 100 columns.
+# "FILE<tab>FIRST<tab>LAST<tab>CHECK<tab>TEXT<tab>WHOLE" in DIR/found, where FIRST to LAST are
+# the lines that make the finding and WHOLE is 1 for a finding of the whole file; and the
+# DOC_CHECK of that config in DIR/mode. It runs in a subshell of its own, so it is free to cd and
+# to set what it needs. Its body is not indented, so that the awk program keeps to 100 columns.
 scan() (
 oid=$1
 dir=$2
@@ -236,9 +238,11 @@ function slug(h,    s, out, i, c) {
     return out
 }
 # A finding on the lines ln to to: the lines that, when one of them changes, may change it.
-function report(ln, check, msg, to) {
+# A finding of the whole file passes whole as 1: it spans every line, so only its text says
+# whether it is new.
+function report(ln, check, msg, to, whole) {
     gsub(/\t/, " ", msg)
-    printf "%s\t%d\t%d\t%s\t%s\n", cur, ln, (to > ln ? to : ln), check, msg > found
+    printf "%s\t%d\t%d\t%s\t%s\t%d\n", cur, ln, (to > ln ? to : ln), check, msg, whole > found
 }
 # Check the link target t of line ln. A scheme or // leaves the repository; a bare #anchor stays
 # in this file.
@@ -336,16 +340,77 @@ function plain_code(s) {
     gsub(/`[^`]*`/, "C0DE", s)
     return s
 }
-# Internal codes: rNN, "phase N", "note N".
-function codes(s, ln,    t) {
-    if (ck !~ /^(readme|security|docs|page|blocksec)$/) return
+# Internal codes: a request, decision, check or idea number such as r12, d3, c5 or i14; an
+# answer such as "Q2 = A"; "phase N"; "note N". A name such as i386 or c99 is no code, and a
+# code span is never read, so `c5` as a variable passes.
+function codes(s, ln,    t, r, w, found) {
+    if (ck !~ /^(readme|security|docs|page|blocksec|changelog)$/) return
     t = plain(s)
-    if (match(t, /(^|[^A-Za-z0-9_])r[0-9]+([^A-Za-z0-9_]|$)/) || match(t, /[Pp]hase [0-9]+/) ||
-        match(t, /[Nn]ote [0-9]+/)) {
-        t = substr(t, RSTART, RLENGTH)
-        gsub(/^[^A-Za-z]+|[^A-Za-z0-9]+$/, "", t)
-        report(ln, "internal-code", "\"" t "\" is an internal code; say what it means instead")
+    # A bare address is no prose: a path such as /r2-tool/ in it is no code.
+    gsub(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^ \t<>)]*/, "URL", t)
+    found = ""
+    r = t
+    while (match(r, /(^|[^A-Za-z0-9_])[rdci][0-9]+([^A-Za-z0-9_]|$)/)) {
+        w = substr(r, RSTART, RLENGTH)
+        gsub(/^[^A-Za-z]+|[^A-Za-z0-9]+$/, "", w)
+        if (!(w in codename)) { found = w; break }
+        r = substr(r, RSTART + RLENGTH - 1)
     }
+    if (found == "" && (match(t, /(^|[^A-Za-z0-9_])[A-Z][0-9]+ ?= ?[A-Z]([^A-Za-z0-9_]|$)/) ||
+        match(t, /[Pp]hase [0-9]+/) || match(t, /[Nn]ote [0-9]+/))) {
+        found = substr(t, RSTART, RLENGTH)
+        gsub(/^[^A-Za-z]+|[^A-Za-z0-9]+$/, "", found)
+    }
+    if (found != "")
+        report(ln, "internal-code", "\"" found "\" is an internal code; say what it means instead")
+}
+# The words of s, as a sentence counts them.
+function nwords(s,    n, w, i, k) {
+    n = split(plain(s), w, /[ \t]+/)
+    k = 0
+    for (i = 1; i <= n; i++) if (w[i] ~ /[A-Za-z0-9]/) k++
+    return k
+}
+# A table row s on line ln, read as GitHub reads it: the row under the header row must be the
+# delimiter row, with as many cells, or the lines are no table. A pipe splits a cell even in a
+# code span; only "\|" does not. A cell past the last heading is not shown, so not read.
+function row(s, ln,    n, c, i, ch, cell, k, w) {
+    trow = (tline == ln - 1) ? trow + 1 : 1
+    tline = ln
+    n = 0; c = ""
+    for (i = 1; i <= length(s); i++) {
+        ch = substr(s, i, 1)
+        if (ch == "\\" && substr(s, i + 1, 1) == "|") { c = c "|"; i++ }
+        else if (ch == "|") { cell[++n] = c; c = "" }
+        else c = c ch
+    }
+    # The pipe that opens the row leaves an empty first cell; one that closes it, an empty rest.
+    if (c !~ /^[ \t]*$/) cell[++n] = c
+    if (trow == 1) {
+        tcols = n - 1; theadln = ln; tistable = 0
+        for (k = 1; k <= tcols; k++) {
+            c = cell[k + 1]
+            gsub(/^[ \t]+|[ \t]+$/, "", c)
+            thead[k] = c
+        }
+        return
+    }
+    if (trow == 2) {
+        tistable = n - 1 == tcols
+        for (k = 2; k <= n && tistable; k++) if (cell[k] !~ /^[ \t]*:?-+:?[ \t]*$/) tistable = 0
+        if (!tistable) return
+        for (k = 1; k <= tcols; k++)
+            if ((w = nwords(thead[k])) > 30)
+                report(theadln, "table-cell", w " words in the heading of column " k "; keep it" \
+                    " to 30: say the rest below the table")
+        return
+    }
+    if (!tistable) return
+    for (k = 1; k < n && k <= tcols; k++)
+        if ((w = nwords(cell[k + 1])) > 30)
+            report(ln, "table-cell", w " words in a cell of " \
+                (thead[k] == "" ? "column " k : "the column \"" thead[k] "\"") "; keep it to 30:" \
+                " move the detail below the table, or split the row")
 }
 function sentence_end() {
     if (swords > 30)
@@ -413,35 +478,39 @@ function slot(h,    s) {
 function finish(    i, miss, n) {
     if (cur == "" || cphase != "check") return
     unit_end()
-    own = last - blocklines
+    # A Mermaid diagram is no reading length, and the steps below it count already (rule 4).
+    # One in a standard block is left out only where the block counts.
+    own = last - blocklines - mlines
+    long = last - mlines - mblock
+    aside = mlines + mblock ? ", diagrams aside" : ""
     if (ck == "readme") {
         # These and the length budgets are findings of the whole file: each line may change them.
         if (h1line == 0 || (firstline && firstline < h1line))
             report(firstline ? firstline : 1, "readme-start", "a README opens with its # heading",
-                last)
+                last, 1)
         if (!introend)
             report(h2 ? h2 : 1, "readme-start", "no intro before the first ## heading: say what" \
-                " it is and who it is for", last)
+                " it is and who it is for", last, 1)
         else if (introend > 25)
             report(introline, "readme-start", "the intro ends on line " introend "; it fits in" \
-                " the first 25 lines", last)
+                " the first 25 lines", last, 1)
         miss = ""
         for (i = 1; i <= 6; i++) {
             if (seen[i] || (i == 6 && !("LICENSE" in tr))) continue
             miss = miss (miss == "" ? "" : ", ") name[i]
         }
-        if (miss != "") report(1, "readme-order", "no section for: " miss, last)
-        if (last > 300)
-            report(1, "length", last " lines; a README keeps to 300 and moves the rest to docs/",
-                last)
+        if (miss != "") report(1, "readme-order", "no section for: " miss, last, 1)
+        if (long > 300)
+            report(1, "length", long " lines" aside "; a README keeps to 300 and moves the rest" \
+                " to docs/", last, 1)
     }
     if (ck == "contributing" && own > 200)
-        report(1, "length", own " lines of its own; CONTRIBUTING.md keeps to 200 and moves the" \
-            " rest to docs/", last)
+        report(1, "length", own " lines of its own" aside "; CONTRIBUTING.md keeps to 200 and" \
+            " moves the rest to docs/", last, 1)
     if (ck == "security" && own > 120)
-        report(1, "length", own " lines of its own; SECURITY.md keeps to 120", last)
-    if ((ck == "docs" || ck == "page") && last > 400 && !runbook)
-        report(1, "length", last " lines; a docs page keeps to 400, or is split", last)
+        report(1, "length", own " lines of its own" aside "; SECURITY.md keeps to 120", last, 1)
+    if ((ck == "docs" || ck == "page") && long > 400 && !runbook)
+        report(1, "length", long " lines" aside "; a docs page keeps to 400, or is split", last, 1)
 }
 BEGIN {
     while ((getline l < tracked) > 0) {
@@ -462,6 +531,9 @@ BEGIN {
     name[1] = "What you need"; name[2] = "Get it"; name[3] = "Use it"
     name[4] = "What can go wrong"; name[5] = "Where the details are"; name[6] = "Licence"
     # The digits in two pieces: sixteen in a row are what ntfs-serial in the disk pack matches.
+    # Names that look like codes: processors and C standards.
+    split("i386 i486 i586 i686 c89 c90 c99 c11 c17 c18 c23", w_)
+    for (i in w_) codename[w_[i]] = 1
     hex = "0123456789" "ABCDEF"
     for (i = 0; i < 16; i++) hexval[substr(hex, i + 1, 1)] = i
 }
@@ -469,6 +541,7 @@ FNR == 1 {
     finish()
     cur = FILENAME; ck = kind; cphase = phase
     fence = ""; comment = 0; inblock = 0; blocklines = 0; inunit = 0; unrel = 0; runbook = 0
+    mermaid = 0; mpend = 0; mlines = 0; mblock = 0; tline = -1; trow = 0
     h1 = 0; h1line = 0; h2 = 0; firstline = 0; introend = 0; introline = 0; maxslot = 0
     for (i = 1; i <= 6; i++) seen[i] = 0
 }
@@ -478,11 +551,17 @@ FNR == 1 {
     line = $0
     ind = indent(line)
     t = substr(line, ind + 1)
-    # A fenced code block: nothing inside counts, a Mermaid diagram included.
+    # A fenced code block: nothing inside counts, a Mermaid diagram included. The lines of a
+    # diagram count in no length budget once its fence closes: one never closed does not stop
+    # the count of the rest of the file. Its fence lines count.
     if (fence != "") {
         if (match(t, substr(fence, 1, 1) == "`" ? "^`+" : "^~+") &&
-            RLENGTH >= length(fence) && substr(t, RLENGTH + 1) ~ /^[ \t]*$/)
+            RLENGTH >= length(fence) && substr(t, RLENGTH + 1) ~ /^[ \t]*$/) {
             fence = ""
+            if (minblock) mblock += mpend
+            else mlines += mpend
+            mermaid = 0
+        } else if (mermaid) mpend++
         if (inblock) blocklines++
         next
     }
@@ -490,6 +569,13 @@ FNR == 1 {
     if (substr(t, 1, 3) == "```" || substr(t, 1, 3) == "~~~") {
         match(t, substr(t, 1, 1) == "`" ? "^`+" : "^~+")
         fence = substr(t, 1, RLENGTH)
+        # GitHub draws a diagram for the info string "mermaid" only, and none in a comment.
+        info = substr(t, RLENGTH + 1)
+        sub(/^[ \t]+/, "", info)
+        sub(/[ \t].*/, "", info)
+        mermaid = !comment && info == "mermaid"
+        minblock = inblock
+        mpend = 0
         if (inblock) blocklines++
         else if (phase == "check") unit_end()
         next
@@ -568,11 +654,12 @@ FNR == 1 {
     # A block quote reads as prose, and a bare ">" ends its paragraph.
     while (match(t, /^> ?/)) t = substr(t, RLENGTH + 1)
     if (t ~ /^[ \t]*$/) { unit_end(); next }
-    # Tables, reference definitions and HTML lines hold no prose, but links and codes. A footnote
-    # is prose.
+    # Tables, reference definitions and HTML lines hold no prose, but links and codes; a table
+    # holds cells. A footnote is prose.
     if (substr(t, 1, 1) == "|" || t ~ /^\[[^]^][^]]*\]:/ ||
         (t ~ /^<\/?[A-Za-z]/ && t !~ /^<[A-Za-z][A-Za-z0-9+.-]*:/)) {
         unit_end()
+        if (substr(t, 1, 1) == "|") row(t, FNR)
         if (ck != "block" && ck != "blocksec") links(t, FNR)
         codes(t, FNR)
         next
@@ -639,7 +726,8 @@ if [[ $mode == fail ]]; then level=error; fi
 # The changed lines of each file from the diff, then the findings of the merge base, then those
 # to show. A finding is old when none of its lines changed and the merge base has it on the
 # same line, with the same text: so a finding that a change elsewhere caused, as a link to a
-# moved file, still shows.
+# moved file, still shows. A finding of the whole file is old when the merge base has it with the
+# same text, so a sync that rewrites a block of an over-long file brings no finding of its own.
 rc=0
 awk -F '\t' -v changed="$changed" -v gha="${GITHUB_ACTIONS:-}" -v level="$level" \
     -v count="$tmp/count" '
@@ -674,12 +762,13 @@ FILENAME == ARGV[1] {
     }
     next
 }
-FILENAME == ARGV[2] { old[$1, $2, $4, $5] = 1; next }
+FILENAME == ARGV[2] { old[$1, $2, $4, $5] = 1; if ($6) oldwhole[$1, $4, $5] = 1; next }
 {
     if (changed) {
         new = 0
-        for (i = $2; i <= $3 && !new; i++) if (($1, i) in touched) new = 1
-        if (!new) {
+        if ($6) new = !(($1, $4, $5) in oldwhole)
+        else for (i = $2; i <= $3 && !new; i++) if (($1, i) in touched) new = 1
+        if (!new && !$6) {
             ln = $2
             for (h = 1; h <= hunks[$1]; h++) if (hend[$1, h] < $2) ln += hshift[$1, h]
             if (!(($1, ln, $4, $5) in old)) new = 1

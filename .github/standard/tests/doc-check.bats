@@ -136,7 +136,7 @@ EOF
         for i in 1 2 3 4 5 6 7; do printf '  %s.\n' "$(words 10)"; done
         printf '  w.\n\n'
         printf '```sh\n%s\n```\n\n~~~mermaid\n%s\n~~~\n\n' "$long" "$long"
-        printf '| a | b |\n|---|---|\n| %s | x |\n\n' "$long"
+        printf '| a | b | c |\n|---|---|---|\n| %s | %s | %s |\n\n' "$(words 30)" "$(words 30)" "$(words 30)"
         printf '<!--\n%s\n-->\n\n' "$long"
         printf '<!-- standard:begin x -->\n%s\n<!-- standard:end x -->\n\n' "$long"
         for i in 1 2 3 4 5 6 7 8; do printf '%s.\n' "$(words 10)"; done
@@ -146,6 +146,35 @@ EOF
     has docs/page.md 3 paragraph '81 words in one paragraph or list item'
     has docs/page.md 13 paragraph '81 words'
     count_is 2
+}
+
+@test "a table cell of more than 30 words is found, as a sentence counts words, with its column" {
+    {
+        printf '# Page\n\n'
+        printf '| Check | What it finds |\n|:---|---:|\n'
+        printf '| a | %s |\n' "$(words 30)"
+        printf '| a | %s |\n' "$(words 31)"
+        printf '| `a\\|b` %s | b |\n' "$(words 29)"
+        printf '| `a\\|b` %s | b |\n' "$(words 30)"
+        printf '| a | %s \\| %s |\n' "$(words 15)" "$(words 16)"
+        printf '| a | b | %s |\n' "$(words 40)"
+        printf '| a | b\n\n'
+        printf '| %s |\n|---|\n| b |\n\n' "$(words 31)"
+        printf '| | %s |\n| --- | --- |\n| %s | a |\n\n' "$(words 2)" "$(words 31)"
+        printf '| No table | without the delimiter row |\n| a | %s |\n\n' "$(words 31)"
+        printf '| a | b |\n|---|---|---|\n| a | %s |\n\n' "$(words 31)"
+        printf '> | a | b |\n> |---|---|\n> | a | %s |\n\n' "$(words 31)"
+        printf '```\n| a | b |\n|---|---|\n| a | %s |\n```\n' "$(words 31)"
+    } | put docs/page.md
+    run_check
+    [ "$status" -eq 0 ]
+    has docs/page.md 6 table-cell '31 words in a cell of the column "What it finds"; keep it to 30: move the detail below the table, or split the row'
+    has docs/page.md 8 table-cell '31 words in a cell of the column "Check"'
+    has docs/page.md 9 table-cell '31 words in a cell of the column "What it finds"'
+    has docs/page.md 13 table-cell '31 words in the heading of column 1; keep it to 30: say the rest below the table'
+    has docs/page.md 19 table-cell '31 words in a cell of column 1'
+    has docs/page.md 30 table-cell '31 words in a cell of the column "b"'
+    count_is 6
 }
 
 @test "footnotes, block quotes, indented fences and comments that open mid-line read as written" {
@@ -239,6 +268,59 @@ EOF
     has CONTRIBUTING.md 1 length '201 lines of its own; CONTRIBUTING.md keeps to 200'
 }
 
+@test "length budgets leave out the lines inside a closed Mermaid diagram, but not its fences" {
+    local n
+    n=$(good_readme | wc -l)
+    # 300 lines with the fences, past 50 diagram lines and a code block that counts.
+    { good_readme; printf '```mermaid\n'; lines 50; printf '```\n\n```sh\n'; lines 10
+      printf '```\n'; lines $(( 300 - n - 15 )); } | put README.md
+    { printf '# Page\n\n~~~ mermaid title\n'; lines 30; printf '~~~\n'; lines 396; } | put docs/page.md
+    # A diagram in a standard block counts with the block, and not twice.
+    { printf '# Contributing\n\n```mermaid\n'; lines 30; printf '```\n'; lines 196
+      printf '<!-- standard:begin x -->\n```mermaid\n'; lines 20; printf '```\n<!-- standard:end x -->\n'
+    } | put CONTRIBUTING.md
+    { printf '# Security\n\n```mermaid\n'; lines 30; printf '```\n'; lines 116; } | put SECURITY.md
+    run_check
+    [ "$output" = "" ]
+    printf '\n' >> "$REPO/README.md"
+    printf '\n' >> "$REPO/docs/page.md"
+    printf '\n' >> "$REPO/CONTRIBUTING.md"
+    printf '\n' >> "$REPO/SECURITY.md"
+    git -C "$REPO" add .
+    run_check
+    has README.md 1 length '301 lines, diagrams aside; a README keeps to 300'
+    has docs/page.md 1 length '401 lines, diagrams aside; a docs page keeps to 400'
+    has CONTRIBUTING.md 1 length '201 lines of its own, diagrams aside; CONTRIBUTING.md keeps to 200'
+    has SECURITY.md 1 length '121 lines of its own, diagrams aside; SECURITY.md keeps to 120'
+    count_is 4
+}
+
+@test "a diagram in an HTML comment counts in a budget, and one in a standard block only where the block does" {
+    local n
+    n=$(good_readme | wc -l)
+    { good_readme; printf '<!--\n```mermaid\n'; lines 50; printf '```\n-->\n'; lines $(( 300 - n - 54 )); } |
+        put README.md
+    { printf '# Page\n\n<!-- standard:begin x -->\n```mermaid\n'; lines 50; printf '```\n'
+      printf '<!-- standard:end x -->\n'; lines 394; } | put docs/page.md
+    run_check
+    [ "$output" = "" ]
+    printf '\n' >> "$REPO/README.md"
+    printf '\n' >> "$REPO/docs/page.md"
+    git -C "$REPO" add .
+    run_check
+    has README.md 1 length '301 lines; a README keeps to 300'
+    has docs/page.md 1 length '401 lines, diagrams aside; a docs page keeps to 400'
+    count_is 2
+}
+
+@test "a Mermaid diagram that is never closed counts every line to the end of the file" {
+    { good_readme; printf '```mermaid\n'; lines 20; printf '```\n'; lines 200; printf '```mermaid\n'
+      lines 100; printf '~~~\n'; } | put README.md
+    run_check
+    has README.md 1 length "$(( $(good_readme | wc -l) + 304 )) lines, diagrams aside; a README keeps to 300"
+    count_is 1
+}
+
 @test "a new CHANGELOG bullet of more than three lines is found; past releases are not read" {
     {
         printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n'
@@ -304,6 +386,37 @@ EOF
     has docs/page.md 3 internal-code '"Phase 3"'
     has docs/page.md 5 internal-code '"note 5"'
     count_is 3
+}
+
+# Each kind of internal number, and names that only look like one: a processor, a C standard, a
+# paper size, a key, a word with digits in it, and a variable in a code span.
+@test "decision, check and idea numbers and an answer such as Q2 = A are internal codes; look-alikes are not" {
+    printf '%s\n' '# Page' '' 'As d7 said.' '' 'See c5.' '' 'From i14.' '' 'We chose Q2 = A.' '' \
+        'Also D3=B here.' '' 'Built for i386 and i686, in c99 and c11.' '' \
+        'A4 paper, a C4 envelope, the D4 key, an R2 bucket.' '' 'The i18n files and r2d2.' '' \
+        'Set `c5` to `Q2 = A`, then `i14`.' '' 'D1 is the first drive, d is a letter.' '' \
+        'See https://example.invalid/r2-tool/c5 for it.' | put docs/page.md
+    run_check
+    has docs/page.md 3 internal-code '"d7" is an internal code'
+    has docs/page.md 5 internal-code '"c5"'
+    has docs/page.md 7 internal-code '"i14"'
+    has docs/page.md 9 internal-code '"Q2 = A"'
+    has docs/page.md 11 internal-code '"D3=B"'
+    count_is 5
+}
+
+# release-build makes the release notes from the [Unreleased] lines, so they are read too; a
+# released section stays as it was, "(phase N)" included.
+@test "internal codes in the new CHANGELOG lines are found; past releases are not read" {
+    {
+        printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n'
+        printf -- '- A new check (phase 2)\n- The fix of r12.\n- A plain line.\n\n'
+        printf '## [1.0.0] - 2026-01-01\n\n- The first release (phase 1), as r9 and Q2 = A asked.\n'
+    } | put CHANGELOG.md
+    run_check
+    has CHANGELOG.md 7 internal-code '"phase 2" is an internal code'
+    has CHANGELOG.md 8 internal-code '"r12"'
+    count_is 2
 }
 
 @test "DOC_CHECK=warn exits 0, fail exits 1, and in Actions each finding is an annotation" {
@@ -405,19 +518,24 @@ said() {
     said '1 finding in text older than the merge base with origin is hidden'
 }
 
-@test "--changed counts a whole-file finding when the file changed" {
+@test "--changed shows a whole-file finding only when the merge base lacks it or its text differs" {
     { printf '# Long\n'; lines 399; printf 'End.\n'; } | put docs/long.md
-    { printf '# Other\n'; lines 399; printf 'End.\n'; } | put docs/other.md
-    commit_docs "docs: two long pages"
+    { printf '# Grows\n'; lines 399; printf 'End.\n'; } | put docs/grows.md
+    { printf '# Short\n'; lines 398; printf 'End.\n'; } | put docs/short.md
+    commit_docs "docs: two long pages and one at its budget"
     add_remote
     git -C "$REPO" switch -q -c topic
-    # Still 401 lines: the finding reads the same as before, but its file changed.
+    # long.md changes but keeps 401 lines, as a sync's block rewrite does: the same finding as on
+    # the merge base. grows.md gets one more line, and short.md goes over its budget.
     sed -i '200s/^$/Middle./' "$REPO/docs/long.md"
-    git -C "$REPO" add docs/long.md
-    commit_docs "docs: a line in the middle"
+    printf 'More.\n' >> "$REPO/docs/grows.md"
+    printf 'More.\n' >> "$REPO/docs/short.md"
+    git -C "$REPO" add docs
+    commit_docs "docs: a line in the middle, and two more lines"
     run_check --changed
-    has docs/long.md 1 length '401 lines'
-    count_is 1
+    has docs/grows.md 1 length '402 lines'
+    has docs/short.md 1 length '401 lines'
+    count_is 2
     said '1 finding in text older than the merge base with origin is hidden'
 }
 
@@ -467,17 +585,18 @@ said() {
 
 @test "--changed reads the changes of a document with a space in its name" {
     printf '# Page\n\n%s.\n' "$(words 31)" | put "docs/my page.md"
-    { printf '# Long\n'; lines 399; printf 'End.\n'; } | put "docs/long page.md"
+    printf '# Other\n\n%s.\n' "$(words 31)" | put "docs/other page.md"
     commit_docs "docs: two pages with spaces"
     add_remote
     git -C "$REPO" switch -q -c topic
-    # A new paragraph above the old sentence moves it down; the long page keeps 401 lines.
+    # A new paragraph above the old sentence moves it down. In the other page one word of the
+    # sentence changes, so only the diff tells that the finding, with the same text, is new.
     sed -i '2a\Short.\n' "$REPO/docs/my page.md"
-    sed -i '200s/^$/Middle./' "$REPO/docs/long page.md"
+    sed -i '3s/w5 /x5 /' "$REPO/docs/other page.md"
     git -C "$REPO" add docs
     commit_docs "docs: a line in each page"
     run_check --changed
-    has "docs/long page.md" 1 length '401 lines'
+    has "docs/other page.md" 3 sentence '31 words'
     [[ $output != *"docs/my page.md"* ]]
     [ "$(wc -l <<< "$output")" -eq 1 ]
     said '1 finding in text older than the merge base with origin is hidden'
