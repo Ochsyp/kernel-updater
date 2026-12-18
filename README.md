@@ -258,6 +258,20 @@ fix it, and what to boot if you rebooted already.
 Install kernels with apt: a `dpkg -i` of a split kernel's `linux-binary` package alone runs no
 guard, as [docs/internals.md](docs/internals.md#the-hooks) says.
 
+## Layout
+
+- `bin/`: the `kernel-updater` command.
+- `lib/`: its code, one file per command or part, with the awk scripts and apt-guard.
+- `hooks/`: the kernel hooks, and apt's configuration that runs apt-guard.
+- `share/`: the menu template, the baseline's file list, GRUB 2.02's lists and the version.
+- `examples/`: an example configuration and `grub.cfg`.
+- `contrib/`: the initramfs script for live and forensic mode.
+- `tools/`: the Windows scripts of the migration.
+- `docs/`: the guides and references listed below, and two pages for contributors, `testing.md`
+  and `writing.md`, which the release archive leaves out.
+- `tests/`, `ci/`, `.github/` and `.githooks/`: the tests, CI and the repository standard, for
+  contributors; the release archive leaves them out.
+
 ## Where the details are
 
 - [docs/migration.md](docs/migration.md): the one-time migration, step by step.
