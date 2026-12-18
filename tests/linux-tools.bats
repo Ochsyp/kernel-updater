@@ -928,7 +928,7 @@ EOF2
     [[ "$output" != *"is the saved one again"* ]]
 }
 
-@test "Ctrl-C while the menu is copied leaves no unfinished copy, and unmounts" {
+@test "Ctrl-C while the menu is copied, or before the copy gets its name, leaves nothing behind" {
     mkstub cp << 'EOF2'
 mkdir -p -- "${@: -1}" && printf 'menu' > "${@: -1}/grub.cfg"
 kill -INT "$PPID"
@@ -936,6 +936,22 @@ sleep 1
 EOF2
     run_tool stick-copy-menu
     [ "$status" -eq 130 ]
+    [ -z "$(ls -A "$COPIES")" ]
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+    # Ctrl-C once the note of the stick is written, as the copy is named: mv does nothing.
+    rm "$STUB_BIN/cp"
+    mkstub mv << EOF2
+if [[ \$* == *.partial* ]]; then
+    kill -INT "\$PPID"
+    sleep 1
+    exit 0
+fi
+exec $(printf '%q' "$(command -v mv)") "\$@"
+EOF2
+    : > "$STUB_LOG"
+    run_tool stick-copy-menu
+    [ "$status" -eq 130 ]
+    grep -q '^mv -T -- .*\.partial' "$STUB_LOG"
     [ -z "$(ls -A "$COPIES")" ]
     grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
 }

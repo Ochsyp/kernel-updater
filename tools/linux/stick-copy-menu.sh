@@ -33,8 +33,9 @@ target="$folder/stick-grub-$(date +%Y%m%d-%H%M%S)"
 partial="$target.partial"
 [[ ! -e $target && ! -e $partial && ! -e $target.stick ]] || ks_stop "$target exists already:" \
     "run this again in a second. Nothing was changed."
-# Removed at the exit unless it got its name: Ctrl-C during the copy leaves no half copy.
-KS_PARTIAL=$partial
+# Both removed at the exit until the copy has its name: Ctrl-C leaves no half copy, nor a note
+# of the stick without its copy. Neither was there before.
+KS_PARTIAL=("$partial" "$target.stick")
 cp -R --preserve=timestamps -- "$source" "$partial" ||
     give_up "The copy failed, as cp says above. The stick was not changed; run this again."
 on_stick=$(ks_tree_sums "$source") ||
@@ -51,7 +52,7 @@ if [[ -n $KS_ID ]]; then
 fi
 mv -T -- "$partial" "$target" ||
     give_up "Cannot name the copy $target. The stick was not changed; run this again."
-KS_PARTIAL=""
+KS_PARTIAL=()
 # Outside printf's arguments, so that a sum that cannot be read stops the script.
 sum_stick=$(ks_sha256 "$source/grub.cfg") || exit 1
 sum_copy=$(ks_sha256 "$target/grub.cfg") || exit 1

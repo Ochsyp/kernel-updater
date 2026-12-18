@@ -14,8 +14,9 @@ shopt -s inherit_errexit
 # and the UUID of BOOT's file system.
 KS_DEV="" KS_DISK="" KS_FS="" KS_ID="" KS_UUID=""
 # Where BOOT is mounted, whether this script mounted it, the temporary file ks_put is writing, and
-# a folder of the user's that a script is filling, which is removed when the script ends early.
-KS_MNT="" KS_MOUNTED=0 KS_TMP="" KS_PARTIAL=""
+# what of the user's a script is making, removed when the script ends before it is whole.
+KS_MNT="" KS_MOUNTED=0 KS_TMP=""
+KS_PARTIAL=()
 # The files ks_copy_files writes, in order, their SHA-256 sums, and how many it wrote.
 KS_FILES=()
 declare -A KS_SUMS=()
@@ -27,7 +28,7 @@ ks_stop() {
 }
 
 # At the end, however the script ends, and with signals ignored so that it runs to its end:
-# remove the temporary file a write left and an unfinished folder, and unmount BOOT when this
+# remove the temporary file a write left and what KS_PARTIAL names, and unmount BOOT when this
 # script mounted it and it is still the BOOT it mounted (ks_ours). Says so, and sets the exit
 # status to 1, when BOOT stays mounted; says nothing when it is gone, as when the stick was
 # pulled.
@@ -39,8 +40,8 @@ ks_exit() {
     if [[ -n $KS_TMP ]]; then
         rm -f -- "$KS_TMP" 2> /dev/null || true
     fi
-    if [[ -n $KS_PARTIAL ]]; then
-        rm -rf -- "$KS_PARTIAL" 2> /dev/null || true
+    if (( ${#KS_PARTIAL[@]} )); then
+        rm -rf -- "${KS_PARTIAL[@]}" 2> /dev/null || true
     fi
     if (( KS_MOUNTED )); then
         if ks_ours; then
@@ -143,8 +144,7 @@ ks_system_mounts() {
     local mount
     while IFS= read -r mount; do
         if ks_system_mount "$mount"; then
-            printf '%s
-' "$mount"
+            printf '%s\n' "$mount"
             return 0
         fi
     done <<< "$1"

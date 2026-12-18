@@ -16,7 +16,8 @@ Each version is the GitHub release `vX.Y.Z`.
   `lsblk` older than util-linux 2.37 keeps the check by one mount per device.
 - `stick-copy-menu.sh` and `stick-restore-menu.sh` take no argument: given one, as `--help`, they
   print their usage and exit 64, as `stick-copy-export.sh` does.
-- Ctrl-C while `stick-copy-menu.sh` copies the menu leaves no `.partial` folder.
+- Ctrl-C while `stick-copy-menu.sh` makes its copy leaves no `.partial` folder, and no `.stick`
+  note without its copy.
 - A `grub.cfg` that cannot be read once the copies were checked stops the script, instead of
   printing an empty sum and then success.
 - A signal at the very start of the clean-up no longer skips the unmount.

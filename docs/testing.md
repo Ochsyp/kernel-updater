@@ -108,7 +108,7 @@ those of one suite. The suites in `tests/` run with stub tools and need no root:
     - a run after a failed flush, which reads the stick past the PC's cache and flushes BOOT
       before it reports success;
     - a `grub.cfg` whose sum cannot be read once the copies were checked;
-    - Ctrl-C during a copy, which leaves no unfinished folder, and during the unmount;
+    - Ctrl-C during a copy, which leaves nothing unfinished, and during the unmount;
     - a stick swapped in under the same name, during the question or during the writes.
 
 ## Suites that change the system
