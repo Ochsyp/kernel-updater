@@ -78,14 +78,14 @@ tar -xzf "kernel-updater-$v.tar.gz"
 cd "kernel-updater-$v"
 ```
 
-Each script finds the stick by its partition labelled `BOOT`. When BOOT is not mounted, it
+Each script finds the stick by its partition labelled `BOOT` on a USB disk. When BOOT is not mounted, it
 mounts it through udisks, unmounts it at the end, and prints the line that powers the stick off.
 A BOOT mounted already, as by a file manager, stays mounted; eject it there before you unplug.
 
 Each script refuses with a plain sentence, and changes nothing, when BOOT:
 
 - is not there, or is there twice;
-- is not on USB, or not FAT or NTFS;
+- is not FAT or NTFS;
 - holds no `multibootusb/grub/grub.cfg`;
 - is on a disk with another partition in use on this PC, as when this Linux runs from the stick.
 

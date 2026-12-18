@@ -64,7 +64,10 @@ run_tool() {
     shift
     run env PATH="$STUB_BIN:$PATH" KU_TEST=1 bash "$REPO_DIR/tools/linux/$name.sh" "$@" <<< yes
     # What the script said, and the stick as it saw it, in the TAP output of a failure.
-    printf '# %s: %s\n' "$name" "${lines[@]}" >&3
+    local line
+    for line in "${lines[@]}"; do
+        printf '# %s: %s\n' "$name" "$line"
+    done >&3
     env PATH="$STUB_BIN:$PATH" lsblk -P -p -o NAME,PKNAME,TYPE,LABEL,FSTYPE,TRAN,PTUUID,MOUNTPOINT |
         grep -F "$STICK_LOOP" | sed 's/^/# lsblk: /' >&3 || true
 }

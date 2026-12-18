@@ -98,28 +98,35 @@ ks_find_boot() {
         [[ ${label[row]:-} == BOOT && ${type[row]:-} == part ]] && found+=("$row")
         row=$((row + 1))
     done < <(lsblk -P -p -o NAME,PKNAME,TYPE,LABEL,FSTYPE,TRAN,PTUUID,MOUNTPOINT)
-    if (( ${#found[@]} == 0 )); then
-        ks_stop "No BOOT was found on this PC. Looked for a partition labelled BOOT. Plug the" \
-            "stick in, then run this again. Nothing was changed."
-    fi
-    # A disk listed under two parents shows twice; it is still one.
-    local -A seen=()
+    # Only a BOOT on a USB disk counts: the PC's own disk may hold one too, as Ubuntu's /boot.
+    # A partition listed under two parents shows twice; it is still one.
+    local -A usb=() other=()
     for i in "${found[@]}"; do
-        seen[${name[i]}]=$i
+        up=${index[${parent[i]:-}]:-}
+        if [[ -n $up && ${type[up]:-} == disk && ${tran[up]:-} == usb ]]; then
+            usb[${name[i]}]=$i
+        else
+            other[${name[i]}]=$i
+        fi
     done
-    if (( ${#seen[@]} > 1 )); then
-        ks_stop "More than one partition is labelled BOOT, so this cannot tell which is the" \
-            "stick: unplug the others and run this again. Nothing was changed."
+    if (( ${#usb[@]} == 0 && ${#other[@]} > 0 )); then
+        ks_stop "BOOT (${name[${other[*]%% *}]}) is not on a USB disk, so it is not the stick." \
+            "Plug the stick in, then run this again. Nothing was changed."
+    fi
+    if (( ${#usb[@]} == 0 )); then
+        ks_stop "No BOOT was found on this PC. Looked for a partition labelled BOOT on a USB" \
+            "disk. Plug the stick in, then run this again. Nothing was changed."
+    fi
+    if (( ${#usb[@]} > 1 )); then
+        ks_stop "More than one partition on USB is labelled BOOT, so this cannot tell which is" \
+            "the stick: unplug the others and run this again. Nothing was changed."
     fi
     # Set KS_* only once every check passed: a stop after the question unmounts KS_DEV, which
     # must stay the BOOT this script mounted.
     local dev disk fs id
-    i=${found[0]}
+    i=${usb[*]}
     dev=${name[i]} disk=${parent[i]:-} fs=${fstype[i]:-} id=${ptuuid[i]:-}
-    up=${index[$disk]:-}
-    if [[ -z $up || ${type[up]:-} != disk || ${tran[up]:-} != usb ]]; then
-        ks_stop "BOOT ($dev) is not on a USB disk, so it is not the stick. Nothing was changed."
-    fi
+    up=${index[$disk]}
     [[ -n $id ]] || id=${ptuuid[up]:-}
     case $fs in
         vfat | ntfs | ntfs3) ;;

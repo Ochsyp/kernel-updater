@@ -136,7 +136,7 @@ make_copy() {
     for name in "${SCRIPTS[@]}"; do
         run_tool "$name" "$dir"
         [ "$status" -eq 1 ]
-        [ "$output" = "No BOOT was found on this PC. Looked for a partition labelled BOOT. Plug the stick in, then run this again. Nothing was changed." ]
+        [ "$output" = "No BOOT was found on this PC. Looked for a partition labelled BOOT on a USB disk. Plug the stick in, then run this again. Nothing was changed." ]
     done
     run ! grep -q '^udisksctl' "$STUB_LOG"
     [ ! -e "$HOME/.local" ]
@@ -150,10 +150,18 @@ make_copy() {
     for name in "${SCRIPTS[@]}"; do
         run_tool "$name" "$dir"
         [ "$status" -eq 1 ]
-        [[ "$output" == "More than one partition is labelled BOOT, so this cannot tell which is the stick: unplug the others"* ]]
+        [[ "$output" == "More than one partition on USB is labelled BOOT, so this cannot tell which is the stick: unplug the others"* ]]
     done
     run ! grep -q '^udisksctl' "$STUB_LOG"
     stick_untouched
+}
+
+@test "A partition labelled BOOT on the PC's own disk does not count" {
+    # Ubuntu's /boot, as on GitHub's runners.
+    row /dev/sda2 /dev/sda part BOOT ext4 "" 5ca1ab1e-0000-4000-8000-000000000d15 /boot
+    run_tool stick-copy-menu
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Copied BOOT (/dev/sdb1) multibootusb/grub to: "* ]]
 }
 
 @test "A BOOT that lsblk lists under two parents counts once" {
@@ -169,7 +177,7 @@ make_copy() {
     for name in "${SCRIPTS[@]}"; do
         run_tool "$name" "$dir"
         [ "$status" -eq 1 ]
-        [ "$output" = "BOOT (/dev/sdb1) is not on a USB disk, so it is not the stick. Nothing was changed." ]
+        [ "$output" = "BOOT (/dev/sdb1) is not on a USB disk, so it is not the stick. Plug the stick in, then run this again. Nothing was changed." ]
     done
     run ! grep -q '^udisksctl' "$STUB_LOG"
 }
