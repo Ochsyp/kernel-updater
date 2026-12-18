@@ -650,40 +650,80 @@ EOF
     grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
 }
 
-@test "The scripts follow no link on BOOT" {
-    local dir
+@test "The scripts that write refuse a link anywhere at or under multibootusb/grub, writing nothing" {
+    local dir link name
     dir=$(make_export)
-    # A temporary name that links to a file of the user's is replaced, not written through.
-    printf 'mine\n' > "$HOME/mine"
-    ln -s "$HOME/mine" "$STICK/multibootusb/grub/kali.cfg.ku-new"
-    run_tool stick-copy-export "$dir"
-    [ "$status" -eq 0 ]
-    [ "$(cat "$HOME/mine")" = mine ]
-    [ ! -L "$STICK/multibootusb/grub/kali.cfg" ]
-    # A file of the export that is a link on the stick is not written.
-    printf 'old kali.cfg\r\n' > "$HOME/kali.cfg"
-    ln -sf "$HOME/kali.cfg" "$STICK/multibootusb/grub/kali.cfg"
-    run_tool stick-copy-export "$dir"
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"kali.cfg on the stick is, or lies under, a link, which this does not follow, so it was not written; 0 file(s) were written before it. Run this again." ]]
-    [ "$(cat "$HOME/kali.cfg")" = $'old kali.cfg\r' ]
-    # Nor one in a folder that is a link, as stick-restore-menu.sh writes i386-pc/linux.mod.
-    rm "$STICK/multibootusb/grub/kali.cfg"
-    printf 'old kali.cfg\r\n' > "$STICK/multibootusb/grub/kali.cfg"
     make_copy 20261202-100000 5ca1ab1e "saved menu"
-    printf 'other module\n' > "$COPIES/stick-grub-20261202-100000/i386-pc/linux.mod"
-    mv "$STICK/multibootusb/grub/i386-pc" "$HOME/i386-pc"
-    ln -s "$HOME/i386-pc" "$STICK/multibootusb/grub/i386-pc"
+    printf 'mine\n' > "$HOME/mine"
+    mkdir "$HOME/folder"
+    # A temporary name, a file of the export, a folder of the menu, and the menu's folder itself.
+    for link in grub/kali.cfg.ku-new grub/kali.cfg grub/i386-pc grub; do
+        rm -rf "$STICK/multibootusb"
+        mkdir -p "$STICK/multibootusb/grub/i386-pc"
+        printf 'menuentry "Kali" {\r\n\tconfigfile /multibootusb/grub/kali.cfg\r\n}\r\n' \
+            > "$STICK/multibootusb/grub/grub.cfg"
+        printf 'old kali.cfg\r\n' > "$STICK/multibootusb/grub/kali.cfg"
+        printf 'module\n' > "$STICK/multibootusb/grub/i386-pc/linux.mod"
+        printf 'other\n' > "$STICK/multibootusb/syslinux.cfg"
+        rm -rf "$HOME/grub"
+        cp -R "$STICK/multibootusb/grub" "$HOME/grub"
+        rm -rf "${STICK:?}/multibootusb/$link"
+        if [[ $link == grub ]]; then
+            ln -s "$HOME/grub" "$STICK/multibootusb/grub"
+        elif [[ $link == */i386-pc ]]; then
+            ln -s "$HOME/folder" "$STICK/multibootusb/$link"
+        else
+            ln -s "$HOME/mine" "$STICK/multibootusb/$link"
+        fi
+        for name in stick-copy-export stick-restore-menu; do
+            : > "$STUB_LOG"
+            run_tool "$name" "$dir"
+            [ "$status" -eq 1 ]
+            [ "$output" = "Type yes to go on: BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ] ||
+                [[ "$output" == *$'\n'"Type yes to go on: BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ]]
+            [ "$(cat "$HOME/mine")" = mine ]
+            [ -z "$(ls -A "$HOME/folder")" ]
+            [ "$(cat "$HOME/grub/kali.cfg")" = $'old kali.cfg\r' ]
+            grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+        done
+    done
+}
+
+@test "A link to a file or a folder under multibootusb/grub is refused, and no copy is made" {
+    local name
+    printf 'outside\r\n' > "$HOME/outside"
+    mkdir "$HOME/big"
+    # grub.cfg is a link to a file outside BOOT.
+    mv "$STICK/multibootusb/grub/grub.cfg" "$HOME/grub.cfg"
+    ln -s "$HOME/outside" "$STICK/multibootusb/grub/grub.cfg"
+    make_copy 20261202-100000 5ca1ab1e "saved menu"
+    for name in "${SCRIPTS[@]}"; do
+        run_tool "$name" "$(make_export)"
+        [ "$status" -eq 1 ]
+        [[ "$output" == *"BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ]]
+    done
+    [ -z "$(find "$COPIES" -mindepth 1 -name 'stick-grub-2*' ! -name 'stick-grub-20261202-100000*')" ]
+    [ "$(cat "$HOME/outside")" = $'outside\r' ]
+    # A folder under it is a link to a folder outside BOOT.
+    rm "$STICK/multibootusb/grub/grub.cfg"
+    mv "$HOME/grub.cfg" "$STICK/multibootusb/grub/grub.cfg"
+    ln -s "$HOME/big" "$STICK/multibootusb/grub/extra"
+    run_tool stick-copy-menu
+    [ "$status" -eq 1 ]
+    [ "$output" = "BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ]
+    [ -z "$(find "$COPIES" -mindepth 1 -name 'stick-grub-2*' ! -name 'stick-grub-20261202-100000*')" ]
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+}
+
+@test "stick-restore-menu.sh takes no copy whose grub.cfg is a link" {
+    make_copy 20261202-100000 5ca1ab1e "saved menu"
+    mv "$COPIES/stick-grub-20261202-100000/grub.cfg" "$HOME/grub.cfg"
+    ln -s "$HOME/grub.cfg" "$COPIES/stick-grub-20261202-100000/grub.cfg"
     run_tool stick-restore-menu
     [ "$status" -eq 1 ]
-    [[ "$output" == *"i386-pc/linux.mod on the stick is, or lies under, a link, which this does not follow"* ]]
-    [ "$(cat "$HOME/i386-pc/linux.mod")" = module ]
-    # Nor is anything when multibootusb/grub is a link.
-    mv "$STICK/multibootusb/grub" "$HOME/grub"
-    ln -s "$HOME/grub" "$STICK/multibootusb/grub"
-    run_tool stick-copy-export "$dir"
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"multibootusb/grub on BOOT (/dev/sdb1) is a link, which this does not follow. Nothing was changed." ]]
+    [ "$output" = "$COPIES/stick-grub-20261202-100000 holds no grub.cfg, so it is no copy of the menu. Nothing was changed." ]
+    run ! grep -q '^udisksctl' "$STUB_LOG"
+    stick_untouched
 }
 
 @test "An export in a folder whose path has a backslash is taken" {

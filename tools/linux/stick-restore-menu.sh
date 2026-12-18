@@ -48,8 +48,8 @@ else
     ks_stop "Every copy in $folder is of another stick, or lsblk does not say which stick this" \
         "is, so none is put back on BOOT ($KS_DEV). Nothing was changed."
 fi
-[[ -f $from/grub.cfg ]] || ks_stop "$from holds no grub.cfg, so it is no copy of the menu." \
-    "Nothing was changed."
+[[ -f $from/grub.cfg && ! -L $from/grub.cfg ]] || ks_stop "$from holds no grub.cfg, so it is" \
+    "no copy of the menu. Nothing was changed."
 # The copy's files and their sums, read once before the question.
 sums=$(ks_tree_sums "$from") || ks_stop "Cannot read $from. Nothing was changed."
 while IFS= read -r line; do

@@ -87,7 +87,7 @@ Each script refuses with a plain sentence, and changes nothing, when BOOT:
 
 - is not there, or is there twice;
 - is not FAT or NTFS;
-- holds no `multibootusb/grub/grub.cfg`, or has a link at `multibootusb/grub`;
+- holds no `multibootusb/grub/grub.cfg`, or has a link at or under `multibootusb/grub`;
 - is on the stick this Linux runs from, as Kali on the stick does. A data partition of the stick
   that the desktop mounted does not count.
 

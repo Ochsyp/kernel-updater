@@ -243,7 +243,7 @@ ks_ours() {
 # Set KS_MNT to where BOOT is mounted, mounting it through udisks first when it is not, read-only
 # when MODE is ro. A mount there already is used as it is, and stays; one this script made is
 # unmounted at its exit. Stops when BOOT is mounted more than once, read-only for a MODE of rw,
-# or cannot be mounted, and when multibootusb/grub is a link or holds no grub.cfg.
+# or cannot be mounted, and when there is a link at or under multibootusb/grub, or no grub.cfg.
 ks_mount() {
     local mode=$1 options
     local -a mounts=() opts=()
@@ -273,9 +273,10 @@ ks_mount() {
         ks_stop "BOOT ($KS_DEV) is mounted read-only at $KS_MNT: unmount it, then run this" \
             "again. Nothing was changed."
     fi
-    if [[ -L $KS_MNT/multibootusb || -L $KS_MNT/multibootusb/grub ]]; then
-        ks_stop "multibootusb/grub on BOOT ($KS_DEV) is a link, which this does not follow." \
-            "Nothing was changed."
+    if [[ -L $KS_MNT/multibootusb || -L $KS_MNT/multibootusb/grub ||
+        -n $(find "$KS_MNT/multibootusb/grub/" -type l -print -quit 2> /dev/null) ]]; then
+        ks_stop "BOOT ($KS_DEV) has a link at or under multibootusb/grub, which this does not" \
+            "follow. Nothing was changed."
     fi
     if [[ ! -f $KS_MNT/multibootusb/grub/grub.cfg ]]; then
         ks_stop "BOOT ($KS_DEV) holds no multibootusb/grub/grub.cfg, so it is not the" \
@@ -325,27 +326,17 @@ ks_tree_sums() {
     (cd -- "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum --)
 }
 
-# Write SOURCE to DEST on the stick, the file FILE below multibootusb/grub, SOURCE having the
-# SHA-256 WANT that was checked before the question: into DEST.ku-new, synced, read back from
+# Write SOURCE to DEST on the stick, the file FILE below multibootusb/grub, which ks_mount found
+# free of links, SOURCE having the SHA-256 WANT that was checked before the question: into DEST.ku-new, synced, read back from
 # the stick (ks_sum_stick), and only when it has WANT renamed into place and the rename synced,
 # so that DEST is whole, old or new, and new only once checked. Stops, naming FILE and the DONE
 # files written before it, when a step fails.
 ks_put() {
-    local source=$1 dest=$2 want=$3 file=$4 done=$5 have path rest
+    local source=$1 dest=$2 want=$3 file=$4 done=$5 have
     have=$(ks_sum "$source") || have=""
     [[ $have == "$want" ]] || ks_stop "$file changed, or cannot be read, since it was checked" \
         "before the question, so it was not written; $done file(s) were written before it." \
         "Run this again."
-    # No link at DEST, nor at a folder between the stick's multibootusb/grub and DEST.
-    path=${dest%/"$file"} rest=$file
-    while :; do
-        path+=/${rest%%/*}
-        [[ ! -L $path ]] || ks_stop "$file on the stick is, or lies under, a link, which this" \
-            "does not follow, so it was not written; $done file(s) were written before it." \
-            "Run this again."
-        [[ $rest == */* ]] || break
-        rest=${rest#*/}
-    done
     KS_TMP=$dest.ku-new
     if ! mkdir -p -- "${dest%/*}" || ! rm -f -- "$KS_TMP" || ! cp -- "$source" "$KS_TMP" ||
         ! sync -- "$KS_TMP"; then
