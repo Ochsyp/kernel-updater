@@ -148,16 +148,24 @@ p1_clean() {
     [ -z "$(findmnt -n -S "${STICK_LOOP}p1")" ]
 }
 
-@test "The read-back past the page cache gives the sum of a file on real FAT" {
-    local view file bs
-    view=$(mount_p1 ro "$BATS_TEST_TMPDIR")
-    file=$view/multibootusb/grub/grub.cfg
+@test "The read-back sees a change on the real FAT stick that the PC's cache does not hold" {
+    local view file marker offset want
+    view=$(mount_p1 rw "$BATS_TEST_TMPDIR")
+    file=$view/ku-read-back.cfg
+    marker=ku-read-back-5ca1ab1e-0000-4000-8000-000000000d15
+    printf '%s\n' "$marker" > "$file"
+    sync -- "$file"
+    [ "$(cat "$file")" = "$marker" ]
+    # Change the file's first bytes on the device, behind the cache of the mounted file.
+    offset=$(grep -obUaF "$marker" "${STICK_LOOP}p1" | head -n 1 | cut -d : -f 1)
+    [ -n "$offset" ]
+    printf 'KU' | dd of="${STICK_LOOP}p1" bs=1 seek="$offset" conv=notrunc oflag=sync status=none
+    want=$(printf 'KU%s\n' "${marker#ku}" | sha256sum | cut -d ' ' -f 1)
+    printf '# dd nocache: %s\n' "$(dd if="$file" iflag=nocache count=0 status=none 2>&1 || echo "status $?")" >&3
     run bash -c '. "$1"; ks_sum_stick "$2"' _ "$REPO_DIR/tools/linux/stick.sh" "$file"
-    # What a direct read says here, in the TAP output.
-    printf '# ks_sum_stick: %s\n' "${lines[@]}" >&3
-    for bs in 512 4096 1M; do
-        printf '# dd bs=%s: %s\n' "$bs" "$(dd if="$file" iflag=direct bs="$bs" status=none 2>&1 > /dev/null | head -n 2 | tr '\n' ' ')" >&3
-    done
     [ "$status" -eq 0 ]
-    [ "$output" = "$(sha256sum < "$file" | cut -d ' ' -f 1)" ]
+    [ "$output" = "$want" ]
+    rm -f -- "$file"
+    umount "$view"
+    p1_clean
 }

@@ -523,27 +523,28 @@ EOF
     [ -z "$(find "$STICK" -name '*.ku-new')" ]
 }
 
-@test "A written file is read back past the page cache where it can, and else as it is" {
-    local dir tmp
+@test "A written file is read back once its cached pages are dropped, also by a dd without nocache" {
+    local dir tmp sha
     dir=$(make_export)
     tmp=$(printf '%q' "$STICK/multibootusb/grub/kali.cfg.ku-new")
-    # No direct read on this file system: the plain one counts.
+    # A dd without nocache: the plain read counts.
     mkstub dd <<< 'exit 1'
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 0 ]
-    grep -qx "dd if=$tmp iflag=direct count=0 status=none" "$STUB_LOG"
+    grep -qx "dd if=$tmp iflag=nocache count=0 status=none" "$STUB_LOG"
     [ "$(cat "$STICK/multibootusb/grub/kali.cfg")" = $'new kali.cfg\r' ]
-    # A direct read that opens but then fails is a stick that cannot be read.
+    # A file on the stick that cannot be read back is said so, and is not put in place.
     printf 'old kali.cfg\r\n' > "$STICK/multibootusb/grub/kali.cfg"
-    mkstub dd << 'EOF'
-[[ " $* " == *" count=0 "* ]]
+    sha=$(command -v sha256sum)
+    mkstub sha256sum << EOF
+[[ \$(readlink /proc/self/fd/0) != *.ku-new ]] || exit 1
+exec $(printf '%q' "$sha") "\$@"
 EOF
-    : > "$STUB_LOG"
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 1 ]
-    [[ "$output" == *"kali.cfg read back from the stick differs from what was written"* ]]
-    grep -qx "dd if=$tmp iflag=direct bs=1M count=1 status=none" "$STUB_LOG"
+    [[ "$output" == *"kali.cfg could not be read back from the stick, so it was not put in place, after 0 other file(s). Run this again; if it says so again, the stick may be failing." ]]
     stick_untouched
+    [ -z "$(find "$STICK" -name '*.ku-new')" ]
 }
 
 @test "A file of the export that changed after the question is not written" {

@@ -343,21 +343,14 @@ ks_sha256() {
     ks_sum "$1" || ks_stop "Cannot read $1."
 }
 
-# Print the SHA-256 of FILE on the stick as the stick holds it, or return 1: read with O_DIRECT,
-# past the page cache, where its file system can open it so, and else as ks_sum does. A direct
-# read that fails half way fails here too: it is the stick that could not be read.
+# Print the SHA-256 of the synced FILE as the stick holds it, or return 1 when it cannot be read.
+# First ask the kernel to drop the file's pages from its cache, with dd's nocache, which is
+# posix_fadvise DONTNEED: advice, which the pages of a synced file follow, so that the read that
+# follows comes from the stick. A dd without nocache leaves the cache, and the read is plain.
+# No O_DIRECT: its alignment rules differ between file systems and dd builds.
 ks_sum_stick() {
-    local sum size
-    if dd if="$1" iflag=direct count=0 status=none 2> /dev/null; then
-        # Exactly the blocks the file has: after its short last block, a further direct read
-        # would start at an offset FAT refuses.
-        size=$(stat -c %s -- "$1") || return 1
-        sum=$(dd if="$1" iflag=direct bs=1M count=$(( (size + 1048575) / 1048576 )) \
-            status=none 2> /dev/null | sha256sum) || return 1
-        printf '%s\n' "${sum%% *}"
-    else
-        ks_sum "$1"
-    fi
+    dd if="$1" iflag=nocache count=0 status=none 2> /dev/null || true
+    ks_sum "$1"
 }
 
 # Print the SHA-256 and relative path of every file under DIR, sorted, so that two folders hold
@@ -369,8 +362,8 @@ ks_tree_sums() {
 # Write the file SOURCE to DEST on the stick, with the SHA-256 WANT that was checked before the
 # question: into DEST.ku-new, synced, read back from the stick (ks_sum_stick) and only when it
 # has WANT renamed into place, so that DEST is whole, old or new, and new only once checked.
-# Returns 4 when SOURCE cannot be read and 3 when it changed, writing nothing; 2 when what the
-# stick holds differs, and 1 when a step fails, leaving DEST as it was and no DEST.ku-new where
+# Returns 4 when SOURCE cannot be read and 3 when it changed, writing nothing; 5 when the stick
+# cannot be read back, 2 when what it holds differs, and 1 when a step fails, leaving DEST as it was and no DEST.ku-new where
 # it can.
 ks_put() {
     local source=$1 dest=$2 want=$3 have status=0
@@ -380,7 +373,9 @@ ks_put() {
     KS_TMP=$dest.ku-new
     if ! cp -- "$source" "$KS_TMP" || ! sync -- "$KS_TMP"; then
         status=1
-    elif ! have=$(ks_sum_stick "$KS_TMP") || [[ $have != "$want" ]]; then
+    elif ! have=$(ks_sum_stick "$KS_TMP"); then
+        status=5
+    elif [[ $have != "$want" ]]; then
         status=2
     elif ! mv -T -f -- "$KS_TMP" "$dest"; then
         status=1
@@ -402,6 +397,8 @@ ks_put_failed() {
             "$3 file(s) were written before it. Run this again." ;;
         4) ks_stop "$2 cannot be read, so it was not written; $3 file(s) were written before" \
             "it. Run this again." ;;
+        5) ks_stop "$2 could not be read back from the stick, so it was not put in place, after" \
+            "$3 other file(s). Run this again; if it says so again, the stick may be failing." ;;
     esac
     ks_stop "The copy failed at $2, after $3 file(s): run this again. Each file on the stick is" \
         "whole, the old or the new one."
