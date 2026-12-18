@@ -37,7 +37,8 @@ rollback of the menu stage, boot kernels by their versions.
 
 ## Before the plan
 
-It runs as root (77) under the tool's lock (75), a dry run too. It first checks that it may run:
+Besides root and the tool's lock, which the README's [Use it](../README.md#use-it) asks of every
+command that changes the system, it first checks that it may run:
 
 - `boot_fs_uuid` and `boot_luks_uuid` must be set (3 otherwise, naming
   `migrate --stage detect`).

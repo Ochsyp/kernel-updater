@@ -94,14 +94,17 @@ those of one suite. The suites in `tests/` run with stub tools and need no root:
   - runs the Linux scripts in `tools/linux` with stub `lsblk`, `findmnt`, `udisksctl` and
     `pgrep`, and a folder that stands for BOOT;
   - covers:
-    - each refusal that changes nothing, as migration.md lists them, and the refusal of root;
-    - the two that write: they refuse an NTFS BOOT, mount BOOT only after a `yes`, follow no
-      link and stop at the first write that fails;
-    - each mounts only a BOOT that is not mounted, and unmounts only what it mounted;
-    - the copy of the menu, the export and the restored menu, each of the right stick and only
-      after a `yes`;
-    - a file that changed after the question, one that reads back different, a failed flush,
-      Ctrl-C during a copy, and a stick swapped in under the same name.
+    - each refusal that
+      [migration.md, The scripts on a Linux PC](migration.md#the-scripts-on-a-linux-pc) names,
+      those of root and of an NTFS BOOT among them;
+    - each mounts only a BOOT that is not mounted, the two that write only after a `yes`, and
+      unmounts only what it mounted;
+    - the copy of the menu, the export and the restored menu, each of the right stick;
+    - a file that changed after the question;
+    - a file that reads back different, and a failed flush, each of which stops the run before
+      the next file;
+    - Ctrl-C during a copy and during the unmount;
+    - a stick swapped in under the same name, during the question or during the writes.
 
 ## Suites that change the system
 

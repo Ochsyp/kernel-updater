@@ -156,8 +156,7 @@ Every refusal changes nothing. Settle the cause, then run `cleanup` again. It pl
   already: a second copy undoes what changed on the stick since.
 - **Exit 3, "the export in output_dir waits to put back a menu".** A rollback in the VM exported
   a menu with entries that boot kernels by version. Do one of these:
-  - Copy it to the stick, then finish the migration again. Skip the copy if you have done so
-    already: a second copy undoes what changed on the stick since.
+  - Copy it to the stick, once, as the entry above says, then finish the migration again.
   - Delete the export, if you no longer want that rollback.
 
   This holds while the export's `SHA256SUMS` is damaged too, since cleanup cannot tell whether
@@ -329,7 +328,8 @@ timeout runs out. To have it start "Kali GNU/Linux" instead:
 
 1. From Windows or a Linux PC, edit partition 1's `multibootusb/grub/grub.cfg` by hand. Keep
    its CRLF line endings. On a Linux PC, `udisksctl mount -b /dev/disk/by-label/BOOT` mounts
-   BOOT and prints where. vim keeps CRLF and shows `[dos]`. Then run
+   the partition labelled BOOT and prints where; with another stick plugged in, check that it
+   mounted this stick's. vim keeps CRLF and shows `[dos]`. Then run
    `udisksctl unmount -b /dev/disk/by-label/BOOT`.
 2. Add this line after the one that sets `timeout`. When a line sets `default` already, change
    that line instead:

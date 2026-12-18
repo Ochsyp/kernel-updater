@@ -14,6 +14,8 @@ Each version is the GitHub release `vX.Y.Z`.
 - The two scripts that write ask first, and mount BOOT only after the `yes`.
 - `DEPLOY.txt` names the Linux script for a FAT BOOT only, and the tool's messages about an export
   say to copy it to the stick, not to copy it from Windows.
+- The guides say each thing about the steps on a Linux PC once, and point there from elsewhere.
+  So too that a command needs root and the tool's lock, and when `--write-fat` may write.
 
 ### Fixed
 
@@ -28,6 +30,10 @@ Each version is the GitHub release `vX.Y.Z`.
   says.
 - Only a mount that a running Linux needs, such as `/` or `/boot`, marks the stick as in use. The
   refusal names the mount point, not the device behind it.
+- The runbook says to check that a mount by the label BOOT is this stick's.
+- CONTRIBUTING names `docs/testing.md` among what the release archive leaves out, and says that
+  `tests/linux-tools.bats` needs Linux.
+- The 1.1.0 entry below no longer says that every Windows step has a Linux one.
 
 ## [1.1.0] - 2026-12-18
 
@@ -46,7 +52,8 @@ and the configuration, the baseline and the backups stay as they are. What you m
 
 ### Changed
 
-- The guides give the steps on a Linux PC beside each step that was for Windows only.
+- The guides give the steps on a Linux PC beside the Windows ones for backing up, cleaning,
+  copying an export and restoring the menu; the steps around `--write-fat` stay Windows only.
 - `DEPLOY.txt` and the message of an export name a Linux PC beside Windows.
 
 ## [1.0.2] - 2026-12-18

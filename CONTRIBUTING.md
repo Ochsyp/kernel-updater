@@ -129,6 +129,8 @@ commands. Run them from the repository root, in Git Bash or on Linux. Before a p
 
 - `bats tests/` runs the suites that need no root and no Kali. Where a tool is missing, as
   `grub-script-check`, `flock`, `mawk` or `pwsh` on Windows, its tests skip locally.
+  `tests/linux-tools.bats` runs on Linux only, not in Git Bash: it makes symbolic links and
+  reads `/proc`.
 - ShellCheck reports nothing for any shell file: `tests/static.bats` runs it with `-x`, and skips
   while `shellcheck` is not on PATH.
 - `sh .githooks/privacy-scan --tracked` passes, with the `base` and `disk` packs the config
@@ -227,7 +229,7 @@ A release `vX.Y.Z` holds:
 - `kernel-updater-X.Y.Z.tar.gz`: the tree at the tag in the folder `kernel-updater-X.Y.Z/`, with
   the release manifest `kernel-updater-release.json` added. It leaves out what `.gitattributes`
   keeps out of archives: `.github/`, `.githooks/`, `ci/`, `tests/`, `CONTRIBUTING.md`,
-  `docs/writing.md` and the editor and git settings;
+  `docs/writing.md`, `docs/testing.md` and the editor and git settings;
 - `kernel-updater-release.json` as an asset of its own, byte for byte the archive's;
 - `SHA256SUMS`, with the SHA-256 of both.
 

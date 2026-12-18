@@ -105,8 +105,7 @@ Details of some items:
 - **boot-menu**: it looks for the kernel's command line in the stick's `grub.cfg` and `kali.cfg`
   and in `/boot/grub/grub.cfg`, as [internals.md, Writing FAT](internals.md#writing-fat) says. It
   skips when the command line holds nothing beside `BOOT_IMAGE=`, or when a file of the stick's
-  menu cannot be read or is a symlink. `migrate --write-fat` writes FAT only when this item says
-  the stick's menu booted the kernel.
+  menu cannot be read or is a symlink.
 
 Results go to stdout as aligned `STATUS ITEM DETAIL` lines, or `ITEM<TAB>STATUS<TAB>DETAIL` with
 `--porcelain`; a summary goes to stderr. `check` exits 0 when no item fails and, with `--strict`,
@@ -136,10 +135,10 @@ On FAT the globs of `baseline.list` match names in any case, because an old FAT 
 them in capitals. Files that do not exist are not recorded. check's `tripwire` then fails when any
 of them changes. So record the baseline anew after you change the stick on purpose.
 
-It runs as root (77 otherwise) and takes the tool's lock (75). It finds partition 1 from `/boot`.
-It refuses with 78, before it reads anything, while `disk_ptuuid` or `p1_fs_uuid` is not set or
-names another stick. It exits 66 when partition 1 cannot be found or read, or holds none of the
-files `baseline.list` names.
+It needs root and the tool's lock, as [Use it](../README.md#use-it) says, and finds partition 1
+from `/boot`. It refuses with 78, before it reads anything, while `disk_ptuuid` or `p1_fs_uuid` is
+not set or names another stick. It exits 66 when partition 1 cannot be found or read, or holds
+none of the files `baseline.list` names.
 
 It reads partition 1 read-only. It prints how the boot code differs from the stored baseline: `same`
 with a count, then each `changed`, `new` and `missing` entry, or `baseline none` when none is
@@ -167,8 +166,8 @@ kernel-updater migrate --rollback [STAMP] [--write-fat] [-n] [-y]
 `migrate` makes the one-time switch the [README](../README.md#how-it-works) describes;
 [migration.md](migration.md) walks through it, with the tests to make between the stages.
 
-It runs as root (77) under the tool's lock (75), a dry run too. Each stage prints its plan on
-stderr and asks once. A stage whose result is in place already says so and exits 0.
+It needs root and the tool's lock, as [README, Use it](../README.md#use-it) says. Each stage
+prints its plan on stderr and asks once; one whose result is in place says so and exits 0.
 
 A stage whose predecessor is not done exits 3, naming the stage to run first. `detect`, and
 `all`, which runs it, take no `-c` (64). The reason: `detect` writes `/etc/kernel-updater.conf`,
@@ -274,11 +273,11 @@ would change something, because the later plans build on it. `finalize` never ru
 
 ### Writing partition 1
 
-`--write-fat` lets this run write a FAT partition 1. Every run without it exports instead. With
-it, the run writes only when every check of [internals.md, Writing FAT](internals.md#writing-fat)
-holds, and you answer `y` to its question whether Windows no longer has BOOT. `--yes` does not
-answer this question. Otherwise it refuses (3), or exits 10 on any other answer, and writes
-nothing. On NTFS it changes nothing and says so.
+`--write-fat` lets this run write a FAT partition 1; without it, a run exports the files for a FAT
+one. With it, the run writes only when the conditions
+[migration.md](migration.md#writing-a-fat-partition-1-from-the-vm) lists hold, and you answer `y` to
+its question whether Windows no longer has BOOT. Otherwise it refuses (3), or exits 10 on any other
+answer, and neither writes nor exports. On NTFS it changes nothing and says so.
 [migration.md](migration.md#writing-a-fat-partition-1-from-the-vm) lists what to do in Windows
 before and after.
 
