@@ -267,7 +267,8 @@ guard, as [docs/internals.md](docs/internals.md#the-hooks) says.
 - `examples/`: an example configuration and `grub.cfg`.
 - `contrib/`: the initramfs script for live and forensic mode.
 - `tools/`: the Windows scripts of the migration.
-- `docs/`: the guides and references listed below.
+- `docs/`: the guides and references listed below, and two pages for contributors, `testing.md`
+  and `writing.md`, which the release archive leaves out.
 - `tests/`, `ci/`, `.github/` and `.githooks/`: the tests, CI and the repository standard, for
   contributors; the release archive leaves them out.
 
