@@ -162,6 +162,17 @@ make_copy() {
     stick_untouched
 }
 
+@test "A Linux script says so when lsblk fails, rather than that no BOOT is there" {
+    mkstub lsblk << 'EOF'
+echo "lsblk: failed to access sysfs directory" >&2
+exit 32
+EOF
+    run_tool stick-copy-menu
+    [ "$status" -eq 1 ]
+    [ "${lines[-1]}" = "lsblk failed, as it says above, so this cannot look for BOOT. Nothing was changed." ]
+    run ! grep -q '^udisksctl' "$STUB_LOG"
+}
+
 @test "A partition labelled BOOT on the PC's own disk does not count" {
     # Ubuntu's /boot, as on GitHub's runners.
     row /dev/sda2 /dev/sda part BOOT ext4 "" 5ca1ab1e-0000-4000-8000-000000000d15 /boot

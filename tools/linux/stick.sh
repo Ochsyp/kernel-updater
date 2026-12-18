@@ -126,11 +126,13 @@ ks_system_mount() {
 # Linux does not run from, while no VM runs here (ks_no_vm). Sets KS_DEV, KS_DISK, KS_ID and
 # KS_UUID, or stops with the sentence that says why there is none. Changes nothing.
 ks_find_boot() {
-    local line key value row=0 i up hops
+    local line key value row=0 i up hops list
     ks_no_vm
     local -a name=() parent=() type=() label=() fstype=() tran=() ptuuid=() mnt=() uuid=()
     local -a found=()
     local -A index=()
+    list=$(lsblk -P -p -o NAME,PKNAME,TYPE,LABEL,FSTYPE,TRAN,PTUUID,MOUNTPOINT,UUID) ||
+        ks_stop "lsblk failed, as it says above, so this cannot look for BOOT. Nothing was changed."
     while IFS= read -r line; do
         while [[ $line =~ ^\ *([A-Z:-]+)=\"([^\"]*)\"(.*)$ ]]; do
             key=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]} line=${BASH_REMATCH[3]}
@@ -151,7 +153,7 @@ ks_find_boot() {
         [[ -n ${index[${name[row]}]+set} ]] || index[${name[row]}]=$row
         [[ ${label[row]:-} == BOOT && ${type[row]:-} == part ]] && found+=("$row")
         row=$((row + 1))
-    done < <(lsblk -P -p -o NAME,PKNAME,TYPE,LABEL,FSTYPE,TRAN,PTUUID,MOUNTPOINT,UUID)
+    done <<< "$list"
     # Only a BOOT on a USB disk counts: the PC's own disk may hold one too, as Ubuntu's /boot.
     # A partition listed under two parents shows twice; it is still one.
     local -A usb=() other=()
@@ -363,8 +365,8 @@ ks_tree_sums() {
 # question: into DEST.ku-new, synced, read back from the stick (ks_sum_stick) and only when it
 # has WANT renamed into place, so that DEST is whole, old or new, and new only once checked.
 # Returns 4 when SOURCE cannot be read and 3 when it changed, writing nothing; 5 when the stick
-# cannot be read back, 2 when what it holds differs, and 1 when a step fails, leaving DEST as it was and no DEST.ku-new where
-# it can.
+# cannot be read back, 2 when what it holds differs, and 1 when a step fails, leaving DEST as it
+# was and no DEST.ku-new where it can.
 ks_put() {
     local source=$1 dest=$2 want=$3 have status=0
     have=$(ks_sum "$source") || return 4
