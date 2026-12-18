@@ -78,32 +78,37 @@ tar -xzf "kernel-updater-$v.tar.gz"
 cd "kernel-updater-$v"
 ```
 
-Each script finds the stick by its partition labelled `BOOT` on a USB disk. When BOOT is not mounted, it
-mounts it through udisks, unmounts it at the end, and prints the line that powers the stick off.
-A BOOT mounted already, as by a file manager, stays mounted; eject it there before you unplug.
+Each script finds the stick by its partition labelled `BOOT` on a USB disk. When BOOT is not
+mounted, it mounts it through udisks, unmounts it at the end, and prints the line that powers the
+stick off. A BOOT mounted already, as by a file manager, stays mounted; eject it there before you
+unplug. The two that write ask first, and mount BOOT only after your `yes`.
 
 Each script refuses with a plain sentence, and changes nothing, when BOOT:
 
 - is not there, or is there twice;
 - is not FAT or NTFS;
-- holds no `multibootusb/grub/grub.cfg`;
+- holds no `multibootusb/grub/grub.cfg`, or has a link at `multibootusb/grub`;
 - is on the stick this Linux runs from, as Kali on the stick does. A data partition of the stick
   that the desktop mounted does not count.
 
 They also refuse while a VM runs on the PC, VirtualBox, VMware or QEMU, since it may run Kali from
 the stick. Shut it down first.
 
-They write each file under a temporary name, then rename it: an unplug leaves each file whole,
-old or new. Before the rename, they ask the PC to drop the file from its cache, then read it back
-from the stick. It must have the sum its source had before the question. When
-writing to the stick fails at the end, they say so: then do not boot the stick.
+`stick-copy-export.sh` and `stick-restore-menu.sh` write only a FAT BOOT. On an NTFS BOOT they
+refuse, and you do that step in Windows.
+
+They write each file under a temporary name, follow no link, and read the file back from the
+stick, past the PC's cache. It must have the sum its source had before the question. Only then
+do they rename it into place and wait until the stick holds it. An unplug leaves each file whole,
+old or new. When a write fails, they stop and say so: then do not boot the stick.
 
 The scripts:
 
 - `stick-copy-menu.sh`: step 1. It mounts BOOT read-only and copies `multibootusb/grub` to a
-  dated `stick-grub-*` folder in `~/.local/share/kernel-updater/stick-grub`. A `.stick` file
-  beside the copy names the stick. It prints the SHA-256 of `grub.cfg` on the stick and in the
-  copy. Its last line is `The copy matches the stick.`
+  dated `stick-grub-*` folder in `~/.local/share/kernel-updater/stick-grub`, which gets that
+  name only once it matches the stick. A `.stick` file beside the copy names the stick. It
+  prints the SHA-256 of `grub.cfg` on the stick and in the copy. Its last line is
+  `The copy matches the stick.`
 - `stick-copy-export.sh DIR`: copies an export onto the stick, as
   [Copying an export to the stick](#copying-an-export-to-the-stick) shows.
 - `stick-restore-menu.sh`: puts back the newest copy that `stick-copy-menu.sh` made of this
@@ -122,6 +127,12 @@ In Windows:
 On a Linux PC, there is no Fast Startup. Eject BOOT, or power the stick off with the line the
 scripts print, before you unplug it. Before a boot in a VM on that PC, unmount BOOT there too:
 the VM and the PC must not use it at once.
+
+The scripts on a Linux PC do not check whether BOOT was left unclean, as by an unplug without
+eject. Linux may then mount it read-only, and the scripts that write say so. Repair it before
+they write: let Windows check the stick, or run `sudo fsck.vfat -a` on the unmounted BOOT
+partition, which `lsblk -o NAME,LABEL,TRAN` names. A write-protect switch on the stick must be
+off.
 
 A mount that kernel-updater makes itself never writes a volume that Windows hibernated, kept in
 its cache or left unclean. It exports the files instead, and says why. A share at `p1_path`, or a
@@ -320,17 +331,17 @@ The folder holds the files for BOOT, their `SHA256SUMS` and `DEPLOY.txt`.
 In Windows, copy only the files `DEPLOY.txt` lists, in its order, from that folder into
 `BOOT:\multibootusb\grub\`.
 
-On a Linux PC, run this in the unpacked release of
+On a Linux PC, when BOOT is FAT, run this in the unpacked release of
 [The scripts on a Linux PC](#the-scripts-on-a-linux-pc), with the carried folder in place of
-`DEST/kernel-updater-export`:
+`DEST/kernel-updater-export`. An NTFS BOOT takes the copy in Windows:
 
 ```bash
 ./tools/linux/stick-copy-export.sh "DEST/kernel-updater-export"
 ```
 
 It checks the folder against its `SHA256SUMS` and lists the files. Once you type `yes`, it
-writes those that differ in the order `DEPLOY.txt` gives, each through a temporary file, and
-reads each back. It worked when it prints `The stick holds the export.`
+mounts BOOT and writes those that differ in the order `DEPLOY.txt` gives, each through a
+temporary file, and reads each back. It worked when it prints `The stick holds the export.`
 
 Then run `sudo /usr/local/bin/kernel-updater check` in Kali: its `deployed` item is `ok` once
 the stick holds the files `SHA256SUMS` lists.

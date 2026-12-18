@@ -212,8 +212,8 @@ The export writes the files to `output_dir`, with `SHA256SUMS` and `DEPLOY.txt`.
 that is not as [commands.md, Configuration](commands.md#configuration) requires refuses the
 export with 78.
 
-`DEPLOY.txt` says to copy the files to the stick's `multibootusb/grub`, from Windows or with
-`tools/linux/stick-copy-export.sh` from a Linux PC, and to run
+`DEPLOY.txt` says to copy the files to the stick's `multibootusb/grub`, from Windows or, when
+BOOT is FAT, with `tools/linux/stick-copy-export.sh` from a Linux PC, and to run
 `sudo /usr/local/bin/kernel-updater check`. The `deployed` item of that check then compares the
 stick with the export.
 

@@ -287,9 +287,9 @@ be read then.
 
 When the menu itself is damaged, put back the copy of the stick's `multibootusb/grub` you keep,
 which [step 1 of migration.md](migration.md#1-back-up-the-menu) made. In Windows, copy it back.
-On a Linux PC, run `./tools/linux/stick-restore-menu.sh` in the unpacked release, as
-[migration.md](migration.md#the-scripts-on-a-linux-pc) says. A copy from before the migration
-brings back entries that name kernel versions. Those boot only while `/boot` holds those
+On a Linux PC, when BOOT is FAT, run `./tools/linux/stick-restore-menu.sh` in the unpacked
+release, as [migration.md](migration.md#the-scripts-on-a-linux-pc) says. A copy from before the
+migration brings back entries that name kernel versions. Those boot only while `/boot` holds those
 kernels. Then run `sudo /usr/local/bin/kernel-updater check`. Its `tripwire` item shows what
 changed.
 

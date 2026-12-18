@@ -34,7 +34,8 @@ root on the stick's Kali once it is installed there by hand.
 
 Partition 1 is FAT or NTFS, which Windows, and any user who mounts it, can change. The tool
 follows no symlink there, writes it only through its safe writer, and check's tripwire reports a
-change to its boot code. It cannot stop such a change.
+change to its boot code. It cannot stop such a change. The scripts in `tools/linux` follow no
+symlink there either.
 
 ## Network
 

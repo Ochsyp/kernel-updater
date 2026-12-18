@@ -6,7 +6,7 @@
 # the plan read, keeps dated backups beside it, writes a synced temporary file and puts it in
 # the target's place, moving the target aside first rather than renaming over it, reads it back
 # and puts the old file back when anything fails. Or exports the files, with their SHA-256 sums
-# and the steps that copy them, for Windows to deploy. Defines functions and settings only.
+# and the steps that copy them to the stick. Defines functions and settings only.
 # -------------------------------------------------------
 
 # Temporary files a write or an export made and has neither renamed nor removed yet, which the
@@ -641,8 +641,9 @@ ku_export() {
         "These files are for the stick's partition 1, the FAT or NTFS partition labelled BOOT," \
         "which kernel-updater does not write itself here. To deploy them:" "" \
         "1. Copy them, in this order, into multibootusb/grub on the stick, replacing the" \
-        "   files of the same name there: in Windows into $KU_DEPLOY_WINDOWS_DIR, or from a" \
-        "   Linux PC with tools/linux/stick-copy-export.sh of the release, given this folder:" \
+        "   files of the same name there: in Windows into $KU_DEPLOY_WINDOWS_DIR, or, when" \
+        "   BOOT is FAT, from a Linux PC with tools/linux/stick-copy-export.sh of the release," \
+        "   given this folder:" \
         "" "$list" \
         "2. Eject the stick before you boot from it." \
         "3. In Kali, run '$KU_CMD check' to confirm: its deployed item is ok once" \

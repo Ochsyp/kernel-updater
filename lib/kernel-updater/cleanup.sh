@@ -370,7 +370,7 @@ _ku_cl_menu_finished() {
 
 # Return 0 when output_dir holds a grub.cfg that would bring back Kali entries naming kernels by
 # version: it does not source kali.cfg, holds legacy entries, or cannot be read as a menu. A
-# rollback in a VM only exports, so the stick shows such a menu only once Windows copied it.
+# rollback in a VM only exports, so the stick shows such a menu only once it is copied there.
 _ku_cl_export_boots_versions() {
     local file legacy
     file=$(ku_path "${KU_CONF[output_dir]}")/grub.cfg

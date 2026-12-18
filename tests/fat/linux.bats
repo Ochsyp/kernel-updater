@@ -6,8 +6,9 @@
 # real lsblk and findmnt, an lsblk that shows the loop device as a USB disk, and a udisksctl that
 # mounts with mount and umount, as udisks does: the copy of the menu matches the stick and leaves
 # it as it was; the export and the restored menu land whole, leave no temporary file, and leave
-# the volume clean, as fsck.vfat and its flags byte say; and a stick with partition 2 in use is
-# refused. A stub id says the user is not root, so that the scripts run.
+# the volume clean, as fsck.vfat and its flags byte say; a stick whose partition 2 is mounted as
+# data still has its menu copied; and the read-back reads the stick, not the cache. A stub id
+# says the user is not root, so that the scripts run.
 # -------------------------------------------------------
 
 # shellcheck disable=SC2030,SC2031 # each test runs in a subshell of its own, so do its exports
@@ -28,7 +29,7 @@ setup() {
     fat_only
     stub_init
     fresh_partition
-    export HOME="$BATS_TEST_TMPDIR/home" XDG_DATA_HOME="" MEDIA="$BATS_TEST_TMPDIR/media"
+    export HOME="$BATS_TEST_TMPDIR/home" MEDIA="$BATS_TEST_TMPDIR/media"
     mkdir -p "$HOME" "$MEDIA"
     COPIES="$HOME/.local/share/kernel-updater/stick-grub"
     # The real lsblk, with the stick's loop device shown as a disk on USB.
@@ -68,13 +69,6 @@ run_tool() {
     local name=$1
     shift
     run env PATH="$STUB_BIN:$PATH" bash "$REPO_DIR/tools/linux/$name.sh" "$@" <<< yes
-    # What the script said, and the stick as it saw it, in the TAP output of a failure.
-    local line
-    for line in "${lines[@]}"; do
-        printf '# %s: %s\n' "$name" "$line"
-    done >&3
-    env PATH="$STUB_BIN:$PATH" lsblk -P -p -o NAME,PKNAME,TYPE,LABEL,FSTYPE,TRAN,PTUUID,MOUNTPOINT |
-        grep -F "$STICK_LOOP" | sed 's/^/# lsblk: /' >&3 || true
 }
 
 # Fail unless partition 1 is mounted nowhere, fsck.vfat finds nothing to repair and its flags

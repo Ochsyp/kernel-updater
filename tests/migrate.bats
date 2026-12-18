@@ -804,7 +804,7 @@ backups() {
     detected
     run_ku migrate --stage menu --deploy export --output-dir /root/out/ --yes
     [ "$status" -eq 0 ]
-    [[ "$stderr" == *"plan: menu: export kali.cfg and grub.cfg to output_dir for Windows"* ]]
+    [[ "$stderr" == *"plan: menu: export kali.cfg and grub.cfg to output_dir to copy to the stick"* ]]
     # check reads the output_dir of the configuration, and not this one.
     [[ "$stderr" == *"warning: --output-dir took this export away from the output_dir of"* ]]
     cmp "$FIXTURES/kali.expected.cfg" "$ROOT/root/out/kali.cfg"
@@ -1188,7 +1188,7 @@ read it; nothing was changed"* ]]
     [ "$(cut -c 67- "$out/SHA256SUMS")" = grub.cfg ]
     [ ! -e "$out/kali.cfg" ]
     [ ! -e "$ROOT/var/lib/kernel-updater/baseline" ]
-    [[ "$stderr" == *"once Windows copied grub.cfg, run '$SUDO_KU baseline'"* ]]
+    [[ "$stderr" == *"once grub.cfg is copied to the stick, run '$SUDO_KU baseline'"* ]]
     cmp "$BATS_TEST_TMPDIR/grub.after" "$GRUB/grub.cfg"
     # Not copied yet, the finalize export is undone by one of the grub.cfg the stick holds.
     run_ku migrate --rollback "${opts[@]}"

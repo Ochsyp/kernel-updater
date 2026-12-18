@@ -95,6 +95,8 @@ those of one suite. The suites in `tests/` run with stub tools and need no root:
     `pgrep`, and a folder that stands for BOOT;
   - covers:
     - each refusal that changes nothing, as migration.md lists them, and the refusal of root;
+    - the two that write: they refuse an NTFS BOOT, mount BOOT only after a `yes`, follow no
+      link and stop at the first write that fails;
     - each mounts only a BOOT that is not mounted, and unmounts only what it mounted;
     - the copy of the menu, the export and the restored menu, each of the right stick and only
       after a `yes`;
