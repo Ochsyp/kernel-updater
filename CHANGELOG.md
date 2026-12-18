@@ -36,6 +36,8 @@ Each version is the GitHub release `vX.Y.Z`.
   link there; a warning or a command stays where the reader acts.
 - Long table cells moved below their tables, and the test suites moved to docs/testing.md.
 - `DOC_CHECK` is `fail`: a pull request that adds a finding of the document check fails.
+- Repository standard 2.2.2: the copies and blocks of this release.
+- The README has a short layout, one line per folder.
 
 ### Fixed
 
