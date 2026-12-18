@@ -67,8 +67,8 @@ kernel-updater keeps backups of its own, but this copy works even when Kali does
 
 ### The scripts on a Linux PC
 
-The scripts in `tools/linux` do the stick's steps from a Linux PC. They need `udisks2`, which a
-desktop has, and no root. Run them as your own user, not with `sudo`.
+The scripts in `tools/linux` need `udisks2`, which a desktop has. Run them as your own user:
+they refuse to run as root or with `sudo`.
 
 To get them, download and check the release as the README's [Get it](../README.md#get-it)
 shows, with `v` set the same way. Then unpack it; it needs no install:
@@ -80,8 +80,8 @@ cd "kernel-updater-$v"
 
 Each script finds the stick by its partition labelled `BOOT` on a USB disk. When BOOT is not
 mounted, it mounts it through udisks, unmounts it at the end, and prints the line that powers the
-stick off. A BOOT mounted already, as by a file manager, stays mounted; eject it there before you
-unplug. The two that write ask first, and mount BOOT only after your `yes`.
+stick off. A BOOT mounted already, as by a file manager, stays mounted, and you eject it there.
+The two that write ask first, and mount BOOT only after your `yes`.
 
 Each script refuses with a plain sentence, and changes nothing, when BOOT:
 
@@ -97,9 +97,9 @@ the stick. Shut it down first.
 `stick-copy-export.sh` and `stick-restore-menu.sh` write only a FAT BOOT. On an NTFS BOOT they
 refuse, and you do that step in Windows.
 
-They write each file under a temporary name, follow no link, and read the file back from the
-stick, past the PC's cache. It must have the sum its source had before the question. Only then
-do they rename it into place and wait until the stick holds it. An unplug leaves each file whole,
+They write only the files that differ, each under a temporary name, and read it back from the
+stick, past the PC's cache. It must have the sum its source had before the question. Only then do
+they rename it into place and wait until the stick holds it. An unplug leaves each file whole,
 old or new. When a write fails, they stop and say so: then do not boot the stick.
 
 The scripts:
@@ -112,8 +112,9 @@ The scripts:
 - `stick-copy-export.sh DIR`: copies an export onto the stick, as
   [Copying an export to the stick](#copying-an-export-to-the-stick) shows.
 - `stick-restore-menu.sh`: puts back the newest copy that `stick-copy-menu.sh` made of this
-  stick, once you type `yes`. It writes only the files that differ, and at the end checks every
-  file of the copy on the stick. A copy of another stick is never put back. Its last line is
+  stick, and at the end checks every file of the copy on the stick. A copy of another stick is
+  never put back. A copy that names no stick, as when lsblk could not say which stick it was, is
+  taken only when no copy of this stick is there, with a warning. Its last line is
   `The stick's grub.cfg is the saved one again.`
 
 ## 2. Leave the stick clean
@@ -150,7 +151,7 @@ In Kali, in a new empty folder, download, check and install the newest release, 
 [Get it](../README.md#get-it) shows. Stop when a check fails.
 
 The unpacked folder `kernel-updater-X.Y.Z` also holds the example config, `contrib` and the
-Windows scripts this guide uses.
+Windows and Linux scripts this guide uses.
 
 ## 4. Detect the identity
 
@@ -262,8 +263,7 @@ To get the live and forensic entries too, set them up first, as
 - on an NTFS partition 1, natively, as below;
 - on a FAT partition 1, in the VM under VMware with `--write-fat`, as
   [the next section](#writing-a-fat-partition-1-from-the-vm) shows;
-- otherwise as below; the stage then exports the files for you to copy from Windows or a Linux
-  PC.
+- otherwise as below; the stage then exports the files.
 
 ```bash
 sudo /usr/local/bin/kernel-updater migrate --stage menu -n
@@ -294,10 +294,10 @@ changed it since, such as MultiBootUSB adding an ISO from Windows. Look at `grub
 stick before you answer, since what changed outside the Kali submenu stays. `tripwire` then
 reports that change until step 11 records it.
 
-The stage may export the files to `output_dir` instead, as
-[internals.md, Partition 1](internals.md#partition-1) says when. Then copy the export to the stick
-from Windows or a Linux PC, as [the next section](#copying-an-export-to-the-stick) shows. Until
-step 11, check's `tripwire` fails for the two files when a baseline is stored.
+Unless it writes FAT with `--write-fat`, the stage may export the files to `output_dir`, as
+[internals.md, Partition 1](internals.md#partition-1) says when. Copy an export to the stick as
+[the next section](#copying-an-export-to-the-stick) shows. Until step 11, check's `tripwire`
+fails for the two files when a baseline is stored.
 
 ### Copying an export to the stick
 
@@ -339,9 +339,8 @@ On a Linux PC, when BOOT is FAT, run this in the unpacked release of
 ./tools/linux/stick-copy-export.sh "DEST/kernel-updater-export"
 ```
 
-It checks the folder against its `SHA256SUMS` and lists the files. Once you type `yes`, it
-mounts BOOT and writes those that differ in the order `DEPLOY.txt` gives, each through a
-temporary file, and reads each back. It worked when it prints `The stick holds the export.`
+It checks the folder against its `SHA256SUMS` and lists the files. It writes them in the order
+`DEPLOY.txt` gives. It worked when it prints `The stick holds the export.`
 
 Then run `sudo /usr/local/bin/kernel-updater check` in Kali: its `deployed` item is `ok` once
 the stick holds the files `SHA256SUMS` lists.
@@ -359,14 +358,13 @@ the carried folder from the second stick or the shared folder.
 - the stick's menu booted the running kernel;
 - the volume was left clean.
 
-Windows must not use the volume meanwhile, as
-[internals.md, Writing FAT](internals.md#writing-fat) explains.
-
 These steps are for VMware on Windows. On a Linux PC, `--write-fat` is not tested: leave it
 out there, and copy the export from the Linux PC instead.
 
-VMware sees to that itself. When the VM starts, VMware locks and dismounts every Windows volume
-on the part of the stick it gives the VM, BOOT among them. It holds them until the VM is off.
+Windows must not use the volume meanwhile, as
+[internals.md, Writing FAT](internals.md#writing-fat) explains. VMware sees to that itself.
+When the VM starts, VMware locks and dismounts every Windows volume on the part of the stick it
+gives the VM, BOOT among them. It holds them until the VM is off.
 
 Do not take BOOT offline in Windows yourself, as with `mountvol X: /p`. VMware can then not lock
 it, and Windows refuses the VM's writes to it ("The device is not ready").

@@ -117,8 +117,8 @@ Run apt with `/boot` unlocked and mounted. The preinst hook also guards a `dpkg 
 ## Use it
 
 Three commands change the system: `baseline`, `migrate` and `cleanup`. Each runs as root under the
-tool's lock and prints a plan. It asks before it carries it out (`--yes` answers; a declined
-question exits 10), and changes nothing with `--dry-run`. Name the tool by its full path,
+tool's lock, a dry run too, and prints a plan. It asks before it carries it out (`--yes` answers;
+a declined question exits 10), and changes nothing with `--dry-run`. Name the tool by its full path,
 `sudo /usr/local/bin/kernel-updater`, since sudo's `secure_path` may lack `/usr/local/bin`.
 
 ### Migrate once

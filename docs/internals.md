@@ -35,9 +35,9 @@ flowchart TD
   P -->|no| U["Asks you to unmount it<br>in the desktop; nothing changes"]
 ```
 
-1. A FAT partition 1 is written only with `--write-fat`, under VMware, when every check of
-   [Writing FAT](#writing-fat) holds. Without the flag its files are exported; with it, a failed
-   check refuses the run.
+1. A FAT partition 1 is written only with `--write-fat`, under VMware, and only under the
+   conditions [Writing FAT](#writing-fat) names. Without the flag its files are exported; with
+   it, a failed check refuses the run.
 2. On NTFS, `deploy = export` always exports.
 3. In a VM, `auto` and `direct` export, since the host may have partition 1 mounted.
 4. Natively, `auto` and `direct` write when they can mount partition 1 for writing; else they
@@ -89,19 +89,19 @@ A reader takes the first of these that serves:
 ### Writing FAT
 
 FAT has no journal. In the VM, Windows may have the volume mounted on the host at the same time,
-which would corrupt it. So a FAT partition 1 is written only with `migrate --write-fat`. The run
-refuses (3) and writes nothing unless all of these hold:
+which would corrupt it. So a FAT partition 1 is written only with `migrate --write-fat`, and only
+under the conditions [migration.md](migration.md#writing-a-fat-partition-1-from-the-vm) lists.
+Otherwise the run refuses (3) and writes nothing. It tests three of them so:
 
-- `deploy` is `auto` or `direct`.
-- Nothing has partition 1 mounted.
-- `systemd-detect-virt` names `vmware`.
-- The running kernel's command line, without `BOOT_IMAGE=`, ends a `linux` line of the stick's
-  `grub.cfg` or `kali.cfg`, and none of `/boot/grub/grub.cfg`. So the menu it writes is the one
-  that booted it. check's `boot-menu` item counts these lines the same way, whatever blanks and
-  line endings the files have, and takes the hypervisor from `systemd-detect-virt`.
-- The volume was left clean. Its boot sector is not marked dirty. The FAT's entry 1 keeps the
-  clean-shutdown bit, which Windows clears while it uses the volume. It also keeps the bit for no
-  disk errors. This covers FAT32 and FAT16; FAT12 is refused.
+- VMware: `systemd-detect-virt` names `vmware`.
+- The stick's menu booted the running kernel, so the menu written is the one that booted it.
+  The kernel's command line, without `BOOT_IMAGE=`, ends a `linux` line of the stick's
+  `grub.cfg` or `kali.cfg`, and none of `/boot/grub/grub.cfg`.
+  check's `boot-menu` item counts these lines the same way, whatever blanks and line endings the
+  files have, and takes the hypervisor from `systemd-detect-virt`.
+- Left clean: the boot sector is not marked dirty. The FAT's entry 1 keeps the clean-shutdown
+  bit, which Windows clears while it uses the volume. It also keeps the bit for no disk errors.
+  This covers FAT32 and FAT16; FAT12 is refused.
 
 The plan is read through a read-only mount of its own. VMware locks BOOT in Windows while the VM
 runs, as [migration.md](migration.md#writing-a-fat-partition-1-from-the-vm) says, with what to do
@@ -194,8 +194,8 @@ When a step fails or the run is cut short:
   as it exits.
 - A run cut short later, before the read-back ended, leaves the new file in place. It says that
   the old one waits beside it under its aside name.
-- When moving it back fails, the message names the backup to copy by hand. The old file waits
-  beside it under its aside name.
+- When moving it back fails, the message names the backup to copy by hand, and the aside name
+  the old file waits under when it is there.
 
 Given several files, it runs the checks of every file before it writes the first. So a check that
 fails, with 75 or 3 as above, stops it before anything is written. One check waits for each file's
@@ -212,10 +212,11 @@ The export writes the files to `output_dir`, with `SHA256SUMS` and `DEPLOY.txt`.
 that is not as [commands.md, Configuration](commands.md#configuration) requires refuses the
 export with 78.
 
-`DEPLOY.txt` says to copy the files to the stick's `multibootusb/grub`, from Windows or, when
-BOOT is FAT, with `tools/linux/stick-copy-export.sh` from a Linux PC, and to run
-`sudo /usr/local/bin/kernel-updater check`. The `deployed` item of that check then compares the
-stick with the export.
+`DEPLOY.txt` lists the files in the order to copy them into the stick's `multibootusb/grub`, from
+Windows or, when BOOT is FAT, from a Linux PC. It ends with the `check` whose
+[`deployed`](commands.md#check) item compares the stick with the export.
+[migration.md, Copying an export to the stick](migration.md#copying-an-export-to-the-stick) walks
+through it.
 
 The export first removes the files of the earlier export that the new one lacks. So none is left
 to copy, and `output_dir` holds the latest export only.
