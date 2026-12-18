@@ -94,10 +94,9 @@ They also refuse while a VM runs on the PC, VirtualBox, VMware or QEMU, since it
 the stick. Shut it down first.
 
 They write each file under a temporary name, then rename it: an unplug leaves each file whole,
-old or new. A file is written only while it still has the sum it had before
-the question. After the write, the scripts read it back from the stick, past the PC's cache where
-the file system allows that. When writing to the stick fails at the end, they say so: then do not
-boot the stick.
+old or new. Before the rename, they read the file back from the stick, past the PC's cache where
+the file system allows that. It must have the sum its source had before the question. When
+writing to the stick fails at the end, they say so: then do not boot the stick.
 
 The scripts:
 

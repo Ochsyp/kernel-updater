@@ -67,7 +67,7 @@ ks_same_boot
 # among them, is one an unplug in the middle cannot damage.
 copied=0
 for relative in "${files[@]}"; do
-    if [[ -f $to/$relative && $(ks_sha256 "$to/$relative") == "${want[$relative]}" ]]; then
+    if [[ -f $to/$relative && $(ks_sum "$to/$relative") == "${want[$relative]}" ]]; then
         continue
     fi
     ks_put "$from/$relative" "$to/$relative" "${want[$relative]}" ||
@@ -78,7 +78,7 @@ ks_flush || ks_flush_failed
 echo "Copied $copied changed file(s); every other file on the stick was the same already."
 differ=0
 for relative in "${files[@]}"; do
-    [[ -f $to/$relative && $(ks_sha256 "$to/$relative") == "${want[$relative]}" ]] ||
+    [[ -f $to/$relative && $(ks_sum "$to/$relative") == "${want[$relative]}" ]] ||
         differ=$((differ + 1))
 done
 stick_sum=$(ks_sha256 "$to/grub.cfg")

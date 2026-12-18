@@ -15,6 +15,8 @@ KS_DEV="" KS_DISK="" KS_ID="" KS_UUID=""
 # Where BOOT is mounted, whether this script mounted it, so that it unmounts it at the end, and
 # the temporary file ks_put is writing, which the end removes when a stop or a signal cut it off.
 KS_MNT="" KS_MOUNTED=0 KS_TMP=""
+# Whether a failed flush was reported already, so that the exit says it only once.
+KS_FLUSH_SAID=0
 
 # Print MESSAGE on stderr and stop the script with exit status 1.
 ks_stop() {
@@ -36,12 +38,12 @@ ks_exit() {
     if (( KS_MOUNTED )); then
         KS_MOUNTED=0
         if ! ks_ours; then
-            echo "BOOT ($KS_DEV) is no longer the one this script mounted, so it is left as it" \
-                "is. Unplug the stick only after you ejected it in the file manager." >&2
-            status=1
+            echo "BOOT ($KS_DEV) is left mounted, since it is no longer just the one this" \
+                "script mounted. Eject it in the file manager before you unplug the stick." >&2
+            (( status )) || status=1
         elif ! ks_flush; then
-            (( status )) || ks_flush_failed
-            status=1
+            ks_flush_said
+            (( status )) || status=1
         elif ! udisksctl unmount -b "$KS_DEV" > /dev/null; then
             echo "BOOT ($KS_DEV) could not be unmounted, as udisksctl says above. Close what" \
                 "uses it, then eject it in the file manager before you unplug the stick." >&2
@@ -51,6 +53,7 @@ ks_exit() {
     exit "$status"
 }
 trap ks_exit EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -229,15 +232,16 @@ ks_mounts() {
 }
 
 # Print the UUID of the file system on the device DEV, as lsblk reads it now; return 1 when
-# lsblk lists no DEV.
+# lsblk lists no DEV, and 2 when lsblk fails.
 ks_fs_uuid() {
-    local line
+    local line list
+    list=$(lsblk -P -p -o NAME,UUID 2> /dev/null) || return 2
     while IFS= read -r line; do
         if [[ $line =~ ^NAME=\"([^\"]*)\"\ UUID=\"([^\"]*)\" && ${BASH_REMATCH[1]} == "$1" ]]; then
             printf '%s\n' "${BASH_REMATCH[2]}"
             return 0
         fi
-    done < <(lsblk -P -p -o NAME,UUID 2> /dev/null || true)
+    done <<< "$list"
     return 1
 }
 
@@ -245,10 +249,15 @@ ks_fs_uuid() {
 # lsblk lists no other file system on it: a stick that took its name has one of its own.
 ks_ours() {
     local -a mounts=()
-    local fsid
+    local fsid status=0
     mapfile -t mounts < <(ks_mounts "$KS_DEV")
     (( ${#mounts[@]} == 1 )) && [[ ${mounts[0]#*$'\t'} == "$KS_MNT" ]] || return 1
-    ! fsid=$(ks_fs_uuid "$KS_DEV") || [[ $fsid == "$KS_UUID" ]]
+    fsid=$(ks_fs_uuid "$KS_DEV") || status=$?
+    case $status in
+        0) [[ $fsid == "$KS_UUID" ]] ;;
+        1) return 0 ;;
+        *) return 1 ;;
+    esac
 }
 
 # Set KS_MNT to where BOOT is mounted, mounting it through udisks first when it is not, read-only
@@ -271,10 +280,10 @@ ks_mount() {
                 "was unplugged without being ejected, see docs/migration.md, step 2. Nothing" \
                 "was changed."
         fi
+        KS_MOUNTED=1
         mapfile -t mounts < <(ks_mounts "$KS_DEV")
         (( ${#mounts[@]} == 1 )) || ks_stop "udisks mounted BOOT ($KS_DEV), but not once" \
             "where findmnt sees it. Nothing was changed."
-        KS_MOUNTED=1
     fi
     options=${mounts[0]%%$'\t'*} target=${mounts[0]#*$'\t'}
     KS_MNT=$target
@@ -294,10 +303,18 @@ ks_flush() {
     [[ -z $KS_MNT ]] || sync -f -- "$KS_MNT/."
 }
 
-# Stop after a failed ks_flush: the stick may not hold what was written.
+# Say, once, that a ks_flush failed: the stick may not hold what was written.
+ks_flush_said() {
+    (( KS_FLUSH_SAID )) && return 0
+    KS_FLUSH_SAID=1
+    echo "Writing to BOOT ($KS_DEV) failed at the end, so the stick may not hold the files." \
+        "Do not boot it: plug it in again and run this again." >&2
+}
+
+# Stop after a failed ks_flush, saying so.
 ks_flush_failed() {
-    ks_stop "Writing to BOOT ($KS_DEV) failed at the end, so the stick may not hold the files." \
-        "Do not boot it: plug it in again and run this again."
+    ks_flush_said
+    exit 1
 }
 
 # Say how to unplug the stick safely: power it off when this script unmounted BOOT, or else
@@ -312,22 +329,30 @@ ks_unplug_hint() {
     fi
 }
 
-# Print the SHA-256 of FILE, or stop when it cannot be read, so that two unreadable files never
-# pass for equal. Reads it on stdin, so that no name is escaped in what sha256sum prints.
-ks_sha256() {
+# Print the SHA-256 of FILE, or return 1, quietly, when it cannot be read. Reads it on stdin, so
+# that no name is escaped in what sha256sum prints.
+ks_sum() {
     local sum
-    sum=$(sha256sum 2> /dev/null < "$1") || ks_stop "Cannot read $1."
+    sum=$(sha256sum 2> /dev/null < "$1") || return 1
     printf '%s\n' "${sum%% *}"
 }
 
-# Print the SHA-256 of FILE on the stick as the stick holds it: read with O_DIRECT, past the
-# page cache, where its file system allows that, and else as ks_sha256 does.
-ks_sha256_stick() {
+# Print the SHA-256 of FILE, or stop when it cannot be read, so that two unreadable files never
+# pass for equal.
+ks_sha256() {
+    ks_sum "$1" || ks_stop "Cannot read $1."
+}
+
+# Print the SHA-256 of FILE on the stick as the stick holds it, or return 1: read with O_DIRECT,
+# past the page cache, where its file system can open it so, and else as ks_sum does. A direct
+# read that fails half way fails here too: it is the stick that could not be read.
+ks_sum_stick() {
     local sum
-    if sum=$(dd if="$1" iflag=direct bs=1M status=none 2> /dev/null | sha256sum); then
+    if dd if="$1" iflag=direct count=0 status=none 2> /dev/null; then
+        sum=$(dd if="$1" iflag=direct bs=1M status=none 2> /dev/null | sha256sum) || return 1
         printf '%s\n' "${sum%% *}"
     else
-        ks_sha256 "$1"
+        ks_sum "$1"
     fi
 }
 
@@ -337,32 +362,42 @@ ks_tree_sums() {
     (cd -- "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum --)
 }
 
-# Write the file SOURCE to DEST on the stick, when SOURCE still has the SHA-256 WANT that was
-# checked before the question: through DEST.ku-new, synced and renamed into place, so that an
-# unplug in the middle leaves DEST whole, old or new; then read DEST back from the stick
-# (ks_sha256_stick). Returns 3, writing nothing, when SOURCE changed; 1, leaving no
-# DEST.ku-new behind where it can, when a step fails; and 2 when DEST, once in place, differs.
+# Write the file SOURCE to DEST on the stick, with the SHA-256 WANT that was checked before the
+# question: into DEST.ku-new, synced, read back from the stick (ks_sum_stick) and only when it
+# has WANT renamed into place, so that DEST is whole, old or new, and new only once checked.
+# Returns 4 when SOURCE cannot be read and 3 when it changed, writing nothing; 2 when what the
+# stick holds differs, and 1 when a step fails, leaving DEST as it was and no DEST.ku-new where
+# it can.
 ks_put() {
-    local source=$1 dest=$2 want=$3
-    [[ $(ks_sha256 "$source") == "$want" ]] || return 3
+    local source=$1 dest=$2 want=$3 have status=0
+    have=$(ks_sum "$source") || return 4
+    [[ $have == "$want" ]] || return 3
     mkdir -p -- "${dest%/*}" || return 1
     KS_TMP=$dest.ku-new
-    if ! cp -- "$source" "$KS_TMP" || ! sync -- "$KS_TMP" || ! mv -T -f -- "$KS_TMP" "$dest"; then
+    if ! cp -- "$source" "$KS_TMP" || ! sync -- "$KS_TMP"; then
+        status=1
+    elif ! have=$(ks_sum_stick "$KS_TMP") || [[ $have != "$want" ]]; then
+        status=2
+    elif ! mv -T -f -- "$KS_TMP" "$dest"; then
+        status=1
+    fi
+    if (( status )); then
         rm -f -- "$KS_TMP" || true
-        KS_TMP=""
-        return 1
     fi
     KS_TMP=""
-    [[ $(ks_sha256_stick "$dest") == "$want" ]] || return 2
+    return "$status"
 }
 
 # Stop after ks_put returned STATUS for the file NAME, with COPIED files written before it.
 ks_put_failed() {
     case $1 in
-        2) ks_stop "$2 on the stick differs from the copy after it was written, after $3 other" \
-            "file(s). Do not boot the stick: run this again." ;;
+        2) ks_stop "$2 read back from the stick differs from what was written, so it was not put" \
+            "in place, after $3 other file(s). Run this again; if it says so again, the stick" \
+            "may be failing." ;;
         3) ks_stop "$2 changed since it was checked before the question, so it was not written;" \
             "$3 file(s) were written before it. Run this again." ;;
+        4) ks_stop "$2 cannot be read, so it was not written; $3 file(s) were written before" \
+            "it. Run this again." ;;
     esac
     ks_stop "The copy failed at $2, after $3 file(s): run this again. Each file on the stick is" \
         "whole, the old or the new one."

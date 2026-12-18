@@ -488,37 +488,49 @@ EOF
         run_tool stick-copy-export "$dir"
         [ "$status" -eq 1 ]
         [[ "$output" == *"BOOT is not the one it was before the question. Nothing was changed."* ]]
-        [[ "$output" == *"BOOT (/dev/sdb1) is no longer the one this script mounted, so it is left as it is."* ]]
+        [[ "$output" == *"BOOT (/dev/sdb1) is left mounted, since it is no longer just the one this script mounted."* ]]
         run ! grep -q '^udisksctl unmount' "$STUB_LOG"
         stick_untouched
         : > "$FAKE/mounts"
     done
 }
 
-@test "A file that reads back different after its write is named, and not called whole" {
+@test "A file that reads back different is not put in place, and the old one stays" {
     local dir
     dir=$(make_export)
-    # mv puts other bytes in place of kali.cfg, as a failing stick may.
-    mkstub mv << 'EOF'
-printf 'damaged\r\n' > "${@: -1}"
-rm -f -- "${@: -2:1}"
+    # Other bytes reach the stick than were written, as on a failing stick.
+    mkstub sync << 'EOF'
+[[ $1 == -- ]] && printf 'damaged\r\n' > "$2"
+exit 0
 EOF
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 1 ]
-    [[ "$output" == *"kali.cfg on the stick differs from the copy after it was written, after 0 other file(s). Do not boot the stick: run this again." ]]
-    [[ "$output" != *"Each file on the stick is whole"* ]]
+    [[ "$output" == *"kali.cfg read back from the stick differs from what was written, so it was not put in place, after 0 other file(s). Run this again; if it says so again, the stick may be failing." ]]
+    stick_untouched
+    [ -z "$(find "$STICK" -name '*.ku-new')" ]
 }
 
 @test "A written file is read back past the page cache where it can, and else as it is" {
-    local dir
+    local dir tmp
     dir=$(make_export)
-    mkstub dd << 'EOF'
-exit 1
-EOF
+    tmp=$(printf '%q' "$STICK/multibootusb/grub/kali.cfg.ku-new")
+    # No direct read on this file system: the plain one counts.
+    mkstub dd <<< 'exit 1'
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 0 ]
-    grep -qx "dd if=$(printf '%q' "$STICK/multibootusb/grub/kali.cfg") iflag=direct bs=1M status=none" "$STUB_LOG"
+    grep -qx "dd if=$tmp iflag=direct count=0 status=none" "$STUB_LOG"
     [ "$(cat "$STICK/multibootusb/grub/kali.cfg")" = $'new kali.cfg\r' ]
+    # A direct read that opens but then fails is a stick that cannot be read.
+    printf 'old kali.cfg\r\n' > "$STICK/multibootusb/grub/kali.cfg"
+    mkstub dd << 'EOF'
+[[ " $* " == *" count=0 "* ]]
+EOF
+    : > "$STUB_LOG"
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"kali.cfg read back from the stick differs from what was written"* ]]
+    grep -qx "dd if=$tmp iflag=direct bs=1M status=none" "$STUB_LOG"
+    stick_untouched
 }
 
 @test "A file of the export that changed after the question is not written" {
@@ -574,6 +586,24 @@ EOF
     [ "$status" -eq 130 ]
     [ -z "$(find "$STICK" -name '*.ku-new')" ]
     grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+}
+
+@test "An export file that cannot be read when its turn comes is named once, with the reason" {
+    local dir
+    dir=$(make_export)
+    # After the question, kali.cfg is a folder, which cannot be read as a file.
+    mkstub lsblk << EOF
+if (( \$(grep -c '^lsblk' "\$STUB_LOG") == 2 )); then
+    mv $(printf '%q' "$dir/kali.cfg") $(printf '%q' "$dir/kali.old") &&
+        mkdir $(printf '%q' "$dir/kali.cfg")
+fi
+cat "\$FAKE/lsblk"
+EOF
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Type yes to go on: kali.cfg cannot be read, so it was not written; 0 file(s) were written before it. Run this again." ]]
+    [[ "$output" != *"Cannot read"* ]]
+    stick_untouched
 }
 
 @test "An export in a folder whose path has a backslash is taken" {

@@ -49,7 +49,7 @@ done
 (( ${#listed[@]} == ${#sum[@]} )) || ks_stop "DEPLOY.txt and SHA256SUMS in $dir do not list" \
     "the same files. Nothing was changed."
 for name in "${names[@]}"; do
-    [[ -f $dir/$name && ! -L $dir/$name && $(ks_sha256 "$dir/$name") == "${sum[$name]}" ]] ||
+    [[ -f $dir/$name && ! -L $dir/$name && $(ks_sum "$dir/$name") == "${sum[$name]}" ]] ||
         ks_stop "$name in $dir does not match its SHA256SUMS: carry the export again." \
             "Nothing was changed."
 done
@@ -63,7 +63,7 @@ ks_confirm "Type yes to go on:"
 ks_same_boot
 copied=0
 for name in "${names[@]}"; do
-    if [[ -f $to/$name && $(ks_sha256 "$to/$name") == "${sum[$name]}" ]]; then
+    if [[ -f $to/$name && $(ks_sum "$to/$name") == "${sum[$name]}" ]]; then
         continue
     fi
     ks_put "$dir/$name" "$to/$name" "${sum[$name]}" || ks_put_failed $? "$name" "$copied"
