@@ -16,6 +16,8 @@ notice:
 - Two messages about the VM no longer tell you to start it "through the launcher".
 - The README and the guides in `docs/` are shorter and say each thing once. The README adds an
   optional check of a release's attestation.
+- Some guide commands changed: the Windows download unpacks only when the SHA-256 matches, and
+  copying an export stops while the folder exists.
 
 ### Changed
 
