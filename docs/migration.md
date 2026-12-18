@@ -260,9 +260,10 @@ here.
 To get the live and forensic entries too, set them up first, as
 [Live and forensic mode](#live-and-forensic-mode) says. Where to run this step:
 
-- on an NTFS partition 1, natively, as below;
+- on an NTFS partition 1, natively, or in the VM with
+  [`deploy = path`](commands.md#configuration), as below;
 - on a FAT partition 1, in the VM under VMware with `--write-fat`, as
-  [the next section](#writing-a-fat-partition-1-from-the-vm) shows;
+  [Writing a FAT partition 1 from the VM](#writing-a-fat-partition-1-from-the-vm) shows;
 - otherwise as below; the stage then exports the files.
 
 ```bash
@@ -296,8 +297,8 @@ reports that change until step 11 records it.
 
 Unless it writes FAT with `--write-fat`, the stage may export the files to `output_dir`, as
 [internals.md, Partition 1](internals.md#partition-1) says when. Copy an export to the stick as
-[the next section](#copying-an-export-to-the-stick) shows. Until step 11, check's `tripwire`
-fails for the two files when a baseline is stored.
+[Copying an export to the stick](#copying-an-export-to-the-stick) shows. Until step 11, check's
+`tripwire` fails for the two files when a baseline is stored.
 
 ### Copying an export to the stick
 
@@ -326,21 +327,21 @@ sudo test ! -e "DEST/kernel-updater-export" &&
 ```
 
 `sha256sum` must print `OK` for each file.
-The folder holds the files for BOOT, their `SHA256SUMS` and `DEPLOY.txt`.
 
-In Windows, copy only the files `DEPLOY.txt` lists, in its order, from that folder into
+In Windows, copy only the files that the folder's `DEPLOY.txt` lists, in its order, into
 `BOOT:\multibootusb\grub\`.
 
 On a Linux PC, when BOOT is FAT, run this in the unpacked release of
 [The scripts on a Linux PC](#the-scripts-on-a-linux-pc), with the carried folder in place of
-`DEST/kernel-updater-export`. An NTFS BOOT takes the copy in Windows:
+`DEST/kernel-updater-export`:
 
 ```bash
 ./tools/linux/stick-copy-export.sh "DEST/kernel-updater-export"
 ```
 
-It checks the folder against its `SHA256SUMS` and lists the files. It writes them in the order
-`DEPLOY.txt` gives. It worked when it prints `The stick holds the export.`
+It checks the folder against its `SHA256SUMS`, lists the files and asks. Once you type `yes`, it
+writes those that differ, in the order `DEPLOY.txt` gives. It worked when it prints
+`The stick holds the export.`
 
 Then run `sudo /usr/local/bin/kernel-updater check` in Kali: its `deployed` item is `ok` once
 the stick holds the files `SHA256SUMS` lists.
@@ -358,7 +359,7 @@ the carried folder from the second stick or the shared folder.
 - the stick's menu booted the running kernel;
 - the volume was left clean.
 
-These steps are for VMware on Windows. On a Linux PC, `--write-fat` is not tested: leave it
+The steps below are for VMware on Windows. On a Linux PC, `--write-fat` is not tested: leave it
 out there, and copy the export from the Linux PC instead.
 
 Windows must not use the volume meanwhile, as

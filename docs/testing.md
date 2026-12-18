@@ -95,14 +95,14 @@ those of one suite. The suites in `tests/` run with stub tools and need no root:
     `pgrep`, and a folder that stands for BOOT;
   - covers:
     - each refusal that
-      [migration.md, The scripts on a Linux PC](migration.md#the-scripts-on-a-linux-pc) lists,
-      and the refusal of root;
+      [migration.md, The scripts on a Linux PC](migration.md#the-scripts-on-a-linux-pc) names,
+      those of root and of an NTFS BOOT among them;
     - each mounts only a BOOT that is not mounted, the two that write only after a `yes`, and
       unmounts only what it mounted;
-    - the copy of the menu, the export and the restored menu, each of the right stick and only
-      after a `yes`;
-    - a file that changed after the question, one that reads back different, and a failed flush,
-      which stops before the next file;
+    - the copy of the menu, the export and the restored menu, each of the right stick;
+    - a file that changed after the question;
+    - a file that reads back different, and a failed flush, each of which stops the run before
+      the next file;
     - Ctrl-C during a copy and during the unmount;
     - a stick swapped in under the same name, during the question or during the writes.
 
