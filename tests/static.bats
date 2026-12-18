@@ -3,8 +3,9 @@
 # kernel-updater static checks
 #
 # Syntax-checks every shell file and the awk scripts, and requires ShellCheck to report
-# nothing for any shell file: the scripts, the libraries, the git hooks, apt-guard, the kernel
-# hooks and the tests, the container, NTFS and FAT suites included.
+# nothing for any shell file: the scripts, the libraries, the Linux scripts in tools/linux, the
+# git hooks, apt-guard, the kernel hooks and the tests, the container, NTFS and FAT suites
+# included.
 # -------------------------------------------------------
 
 load helpers
@@ -13,7 +14,9 @@ SCRIPTS=(install.sh bin/kernel-updater lib/kernel-updater/common.sh
     lib/kernel-updater/config.sh lib/kernel-updater/lint.sh lib/kernel-updater/probe.sh
     lib/kernel-updater/check.sh lib/kernel-updater/hook.sh lib/kernel-updater/disk.sh
     lib/kernel-updater/deploy.sh lib/kernel-updater/baseline.sh lib/kernel-updater/migrate.sh
-    lib/kernel-updater/cleanup.sh ci/test ci/need-tools ci/system ci/release-check)
+    lib/kernel-updater/cleanup.sh ci/test ci/need-tools ci/system ci/release-check
+    tools/linux/stick.sh tools/linux/stick-copy-menu.sh tools/linux/stick-copy-export.sh
+    tools/linux/stick-restore-menu.sh)
 # POSIX sh scripts: apt-guard, the kernel hooks install.sh installs, and the initramfs script in
 # contrib. The standard's lint.bats checks its own hooks in .githooks.
 HOOKS=(lib/kernel-updater/apt-guard
@@ -36,6 +39,17 @@ HOOKS=(lib/kernel-updater/apt-guard
     for lib in lib/kernel-updater/*.sh; do
         if [[ " ${SCRIPTS[*]} " != *" $lib "* ]]; then
             printf '%s is missing from SCRIPTS\n' "$lib" >&2
+            return 1
+        fi
+    done
+}
+
+@test "SCRIPTS lists every Linux script in tools/linux, so none escapes the checks" {
+    local script
+    cd "$REPO_DIR"
+    for script in tools/linux/*.sh; do
+        if [[ " ${SCRIPTS[*]} " != *" $script "* ]]; then
+            printf '%s is missing from SCRIPTS\n' "$script" >&2
             return 1
         fi
     done

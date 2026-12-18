@@ -123,6 +123,7 @@ mount_p1() {
 unmount_under() {
     local targets target
     targets=$(findmnt -r -n -o TARGET | grep -F -e "$1/" | sort -r) || return 0
+    [[ -n $targets ]] || return 0
     while IFS= read -r target; do
         umount "$target" || umount -l "$target"
     done <<< "$targets"

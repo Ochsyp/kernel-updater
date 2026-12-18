@@ -580,7 +580,8 @@ ku_deploy_read() {
 # =======================================================
 
 # Export the FILEs byte for byte into DIR, which is output_dir: each through a temporary file
-# renamed into place, then DEPLOY.txt with the steps that copy them to the stick from Windows,
+# renamed into place, then DEPLOY.txt with the steps that copy them to the stick from Windows
+# or a Linux PC,
 # and last SHA256SUMS with their sums and bare names, as sha256sum -c reads them. Makes DIR,
 # owned by root with mode 0700. First removes the files of the earlier export, as its
 # SHA256SUMS lists them, that this one does not hold, so that no stale file is left for Windows
@@ -633,21 +634,24 @@ ku_export() {
         hash=$(ku_sha256 "$file") || ku_die "$KU_EX_NOINPUT" "cannot read $name to export it"
         _ku_export_put "$dir" "$name" "$file"
         sums+="$hash  $name"$'\n'
+        # Five spaces: tools/linux/stick-copy-export.sh reads the names from such lines.
         list+="     $name"$'\n'
     done
     printf -v steps '%s\n' "kernel-updater export" "" \
         "These files are for the stick's partition 1, the FAT or NTFS partition labelled BOOT," \
         "which kernel-updater does not write itself here. To deploy them:" "" \
-        "1. In Windows, copy them, in this order, into $KU_DEPLOY_WINDOWS_DIR on the stick," \
-        "   replacing the files of the same name there:" "" "$list" \
-        "2. Let Windows finish writing to the stick before you boot from it." \
+        "1. Copy them, in this order, into multibootusb/grub on the stick, replacing the" \
+        "   files of the same name there: in Windows into $KU_DEPLOY_WINDOWS_DIR, or from a" \
+        "   Linux PC with tools/linux/stick-copy-export.sh of the release, given this folder:" \
+        "" "$list" \
+        "2. Eject the stick before you boot from it." \
         "3. In Kali, run '$KU_CMD check' to confirm: its deployed item is ok once" \
         "   the files on the stick match SHA256SUMS here." "" \
         "'sha256sum -c SHA256SUMS' checks the files in this directory."
     _ku_export_text "$dir" DEPLOY.txt "$steps"
     _ku_export_text "$dir" SHA256SUMS "$sums"
-    ku_log info "exported $# file(s) to $dir: copy them to the stick from Windows as" \
-        "DEPLOY.txt there says, then run '$KU_CMD check'"
+    ku_log info "exported $# file(s) to $dir: copy them to the stick from Windows or a Linux" \
+        "PC as DEPLOY.txt there says, then run '$KU_CMD check'"
 }
 
 # Make the output_dir DIR when it is missing, owned by root with mode 0700, and exit as

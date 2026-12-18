@@ -7,6 +7,16 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- Three scripts in `tools/linux` do the stick's steps from a Linux PC, without root: copy the
+  menu, copy an export onto the stick, and put the menu back.
+
+### Changed
+
+- The guides give the steps on a Linux PC beside each step that was for Windows only.
+- `DEPLOY.txt` and the message of an export name a Linux PC beside Windows.
+
 ## [1.0.2] - 2026-12-18
 
 Fixes and clearer guides for 1.0.1. Install it over 1.0.1 the same way; nothing is to be

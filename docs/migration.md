@@ -19,6 +19,8 @@ steps 5 and 7.
   `/etc/kernel-updater.conf`; no message prints it.
 - `BOOT:\` stands for the root of the stick's BOOT volume in Windows, with or without a drive
   letter.
+- A Linux PC is any Linux but Kali on the stick. Its steps use the scripts in `tools/linux`, as
+  [The scripts on a Linux PC](#the-scripts-on-a-linux-pc) says.
 
 ## Map
 
@@ -26,14 +28,14 @@ The [README](../README.md#migrate-once) shows the same steps as a diagram.
 
 | Step | Where | Done when |
 |---|---|---|
-| [1. Back up the menu](#1-back-up-the-menu-from-windows) | Windows | the copy of `BOOT:\multibootusb\grub` is in a safe place |
-| [2. Leave the stick clean](#2-let-windows-leave-the-stick-clean) | Windows | Fast Startup is off and the stick is ejected |
+| [1. Back up the menu](#1-back-up-the-menu) | Windows or a Linux PC | a copy of the stick's `multibootusb/grub` is in a safe place |
+| [2. Leave the stick clean](#2-leave-the-stick-clean) | Windows or a Linux PC | Fast Startup is off in Windows, and the stick is ejected |
 | [3. Install](#3-install-kernel-updater) | Kali | `sha256sum` printed `OK` and `install.sh` ended |
 | [4. Detect](#4-detect-the-identity) | Kali | `/etc/kernel-updater.conf` holds the values |
 | [5. Check](#5-check-the-system) | Kali | no item fails but `grub-pc`; `boot-identity`, `boot-luks` and `boot-ext` are `ok` |
 | [6. Links](#6-configure-the-kernel-links) | Kali | the system stage ended with exit 0 |
 | [7. Test the links](#7-test-both-pairs-of-links-at-the-grub-prompt) | GRUB prompt, natively and in the VM | each `linux` and `initrd` returned without a message |
-| [8. New menu](#8-write-the-new-menu) | Kali, natively; or the VM, with `--write-fat` on FAT or [`deploy = path`](commands.md#configuration) on NTFS; or Windows for an export | `kali.cfg` and the new `grub.cfg` are on the stick |
+| [8. New menu](#8-write-the-new-menu) | Kali, natively; or the VM, with `--write-fat` on FAT or [`deploy = path`](commands.md#configuration) on NTFS; or Windows or a Linux PC for an export | `kali.cfg` and the new `grub.cfg` are on the stick |
 | [9. Boot](#9-boot-the-new-entries) | natively and in the VM | each new entry boots |
 | [10. Finalize](#10-remove-the-legacy-entries) | as in step 8 | the legacy entries are gone from the stick |
 | [11. Baseline](#11-record-the-baseline) | Kali | `check` shows no failed item |
@@ -52,20 +54,74 @@ Progress, to tick off as you go:
 - [ ] 10. Finalize
 - [ ] 11. Baseline
 
-## 1. Back up the menu from Windows
+## 1. Back up the menu
 
-In Windows, copy the folder `BOOT:\multibootusb\grub` from the stick to a safe place.
+Copy the folder `multibootusb/grub` from the stick's BOOT to a safe place:
+
+- in Windows, copy `BOOT:\multibootusb\grub`;
+- on a Linux PC, run `./tools/linux/stick-copy-menu.sh` in the unpacked release, as the next
+  section says.
 
 The folder holds `grub.cfg`, the menu MultiBootUSB boots, which the menu stage changes.
 kernel-updater keeps backups of its own, but this copy works even when Kali does not boot.
 
-## 2. Let Windows leave the stick clean
+### The scripts on a Linux PC
+
+The scripts in `tools/linux` do the stick's steps from a Linux PC. They need `udisks2`, which a
+desktop has, and no root. Run them as your own user, not with `sudo`.
+
+To get them, download and check the release as the README's [Get it](../README.md#get-it)
+shows, with `v` set the same way. Then unpack it; it needs no install:
+
+```bash
+tar -xzf "kernel-updater-$v.tar.gz"
+cd "kernel-updater-$v"
+```
+
+Each script finds the stick by its partition labelled `BOOT` on a USB disk. When BOOT is not mounted, it
+mounts it through udisks, unmounts it at the end, and prints the line that powers the stick off.
+A BOOT mounted already, as by a file manager, stays mounted; eject it there before you unplug.
+
+Each script refuses with a plain sentence, and changes nothing, when BOOT:
+
+- is not there, or is there twice;
+- is not FAT or NTFS;
+- holds no `multibootusb/grub/grub.cfg`;
+- is on the stick this Linux runs from, as Kali on the stick does. A data partition of the stick
+  that the desktop mounted does not count.
+
+They also refuse while a VM runs on the PC, VirtualBox, VMware or QEMU, since it may run Kali from
+the stick. Shut it down first.
+
+They write each file under a temporary name, then rename it: an unplug leaves each file whole,
+old or new. Before the rename, they ask the PC to drop the file from its cache, then read it back
+from the stick. It must have the sum its source had before the question. When
+writing to the stick fails at the end, they say so: then do not boot the stick.
+
+The scripts:
+
+- `stick-copy-menu.sh`: step 1. It mounts BOOT read-only and copies `multibootusb/grub` to a
+  dated `stick-grub-*` folder in `~/.local/share/kernel-updater/stick-grub`. A `.stick` file
+  beside the copy names the stick. It prints the SHA-256 of `grub.cfg` on the stick and in the
+  copy. Its last line is `The copy matches the stick.`
+- `stick-copy-export.sh DIR`: copies an export onto the stick, as
+  [Copying an export to the stick](#copying-an-export-to-the-stick) shows.
+- `stick-restore-menu.sh`: puts back the newest copy that `stick-copy-menu.sh` made of this
+  stick, once you type `yes`. It writes only the files that differ, and at the end checks every
+  file of the copy on the stick. A copy of another stick is never put back. Its last line is
+  `The stick's grub.cfg is the saved one again.`
+
+## 2. Leave the stick clean
 
 In Windows:
 
 - Turn Fast Startup off (Control Panel, Power Options, "Choose what the power buttons do").
 - Eject the stick before you boot from it natively. Before a boot in the VM, leave it plugged
   in: VMware takes BOOT from Windows then.
+
+On a Linux PC, there is no Fast Startup. Eject BOOT, or power the stick off with the line the
+scripts print, before you unplug it. Before a boot in a VM on that PC, unmount BOOT there too:
+the VM and the PC must not use it at once.
 
 A mount that kernel-updater makes itself never writes a volume that Windows hibernated, kept in
 its cache or left unclean. It exports the files instead, and says why. A share at `p1_path`, or a
@@ -195,7 +251,8 @@ To get the live and forensic entries too, set them up first, as
 - on an NTFS partition 1, natively, as below;
 - on a FAT partition 1, in the VM under VMware with `--write-fat`, as
   [the next section](#writing-a-fat-partition-1-from-the-vm) shows;
-- otherwise as below; the stage then exports the files for you to copy from Windows.
+- otherwise as below; the stage then exports the files for you to copy from Windows or a Linux
+  PC.
 
 ```bash
 sudo /usr/local/bin/kernel-updater migrate --stage menu -n
@@ -227,17 +284,20 @@ stick before you answer, since what changed outside the Kali submenu stays. `tri
 reports that change until step 11 records it.
 
 The stage may export the files to `output_dir` instead, as
-[internals.md, Partition 1](internals.md#partition-1) says when. Then carry the export to Windows
-and copy it to the stick, as [the next section](#carrying-an-export-to-windows) shows. Until
+[internals.md, Partition 1](internals.md#partition-1) says when. Then copy the export to the stick
+from Windows or a Linux PC, as [the next section](#copying-an-export-to-the-stick) shows. Until
 step 11, check's `tripwire` fails for the two files when a baseline is stored.
 
-### Carrying an export to Windows
+### Copying an export to the stick
 
-`output_dir` lies on Kali's encrypted root, which Windows cannot read. Carry the exported folder
-on something both can read:
+`output_dir` lies on Kali's encrypted root, which neither Windows nor a Linux PC can read. Carry
+the exported folder on something both Kali and that PC can read:
 
 - a second USB stick, natively or in the VM;
 - under VMware, a shared folder of the VM.
+
+For a Linux PC, the second stick must be FAT or exFAT, as most are, so that your user can read
+the copy.
 
 Never mount the stick's BOOT in Kali for it.
 
@@ -258,8 +318,22 @@ sudo test ! -e "DEST/kernel-updater-export" &&
 The folder holds the files for BOOT, their `SHA256SUMS` and `DEPLOY.txt`.
 
 In Windows, copy only the files `DEPLOY.txt` lists, in its order, from that folder into
-`BOOT:\multibootusb\grub\`. Then run `sudo /usr/local/bin/kernel-updater check` in Kali: its
-`deployed` item is `ok` once the stick holds the files `SHA256SUMS` lists.
+`BOOT:\multibootusb\grub\`.
+
+On a Linux PC, run this in the unpacked release of
+[The scripts on a Linux PC](#the-scripts-on-a-linux-pc), with the carried folder in place of
+`DEST/kernel-updater-export`:
+
+```bash
+./tools/linux/stick-copy-export.sh "DEST/kernel-updater-export"
+```
+
+It checks the folder against its `SHA256SUMS` and lists the files. Once you type `yes`, it
+writes those that differ in the order `DEPLOY.txt` gives, each through a temporary file, and
+reads each back. It worked when it prints `The stick holds the export.`
+
+Then run `sudo /usr/local/bin/kernel-updater check` in Kali: its `deployed` item is `ok` once
+the stick holds the files `SHA256SUMS` lists.
 
 The files name the stick's encryption container and partitions. Once `deployed` is `ok`, delete
 the carried folder from the second stick or the shared folder.
@@ -276,6 +350,9 @@ the carried folder from the second stick or the shared folder.
 
 Windows must not use the volume meanwhile, as
 [internals.md, Writing FAT](internals.md#writing-fat) explains.
+
+These steps are for VMware on Windows. On a Linux PC, `--write-fat` is not tested: leave it
+out there, and copy the export from the Linux PC instead.
 
 VMware sees to that itself. When the VM starts, VMware locks and dismounts every Windows volume
 on the part of the stick it gives the VM, BOOT among them. It holds them until the VM is off.
@@ -514,8 +591,8 @@ sudo /usr/local/bin/kernel-updater migrate --stage finalize
 ```
 
 On a FAT partition 1, in the VM, add `--write-fat` and do steps A to D around it. Without it, the
-stage exports `grub.cfg`: carry it to Windows as
-[step 8](#carrying-an-export-to-windows) shows, and copy it into `BOOT:\multibootusb\grub\`.
+stage exports `grub.cfg`: copy it to the stick as
+[step 8](#copying-an-export-to-the-stick) shows.
 
 When it writes partition 1, finalize names each file that differs from a stored baseline, as
 [commands.md, The stages](commands.md#the-stages) says. Step 11 looks at them.
@@ -681,11 +758,11 @@ rolled back yet: finalize, then menu, then system. `-n` shows what it would rest
     happens, for example, after kernel updates removed them. The stick would be left without a
     Kali entry that boots. The menu stage then stays.
   - `kali.cfg` stays on partition 1, unused. Check's `kali-menu` item fails until you delete it
-    from Windows or run the menu stage again.
+    from Windows or a Linux PC, or run the menu stage again.
   - The old `grub.cfg` is exported instead of written in the cases
     [internals.md, Partition 1](internals.md#partition-1) names for any write, such as on FAT
     without `--write-fat`. Copy it as
-    [Carrying an export to Windows](#carrying-an-export-to-windows) says.
+    [Copying an export to the stick](#copying-an-export-to-the-stick) says.
 - **menu, run again**: a run that wrote `kali.cfg` alone puts back the `kali.cfg` it replaced.
   One that wrote a missing `kali.cfg` leaves it, since `grub.cfg` sources it.
 - **system**: `/etc/kernel-img.conf` is as it was before, and the old links go back to `/`.

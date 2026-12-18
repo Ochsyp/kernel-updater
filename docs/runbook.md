@@ -152,8 +152,8 @@ Every refusal changes nothing. Settle the cause, then run `cleanup` again. It pl
   No option skips this check.
 - **Exit 3, naming `migrate --stage detect`, `system`, `menu` or `finalize`.** The migration is
   not done. See [migration.md](migration.md). When the message names an export, copy it to the
-  stick from Windows as its `DEPLOY.txt` says. Skip the copy if you have done so already: a
-  second copy undoes what changed on the stick since.
+  stick from Windows or a Linux PC as its `DEPLOY.txt` says. Skip the copy if you have done so
+  already: a second copy undoes what changed on the stick since.
 - **Exit 3, "the export in output_dir waits to put back a menu".** A rollback in the VM exported
   a menu with entries that boot kernels by version. Do one of these:
   - Copy it to the stick, then finish the migration again. Skip the copy if you have done so
@@ -282,10 +282,13 @@ As a last resort, when neither Kali entry boots, edit the entry in GRUB:
 `cryptomount` still asks for the passphrase of `/boot`. The edit is not saved.
 
 The values such an entry needs also stand in `multibootusb/grub/kali.cfg` on partition 1, which
-Windows can read. `/etc/kernel-updater.conf` sits on the encrypted root and cannot be read then.
+Windows or a Linux PC can read. `/etc/kernel-updater.conf` sits on the encrypted root and cannot
+be read then.
 
-When the menu itself is damaged, copy back from Windows the copy of `BOOT:\multibootusb\grub`
-you keep. [Step 1 of migration.md](migration.md#1-back-up-the-menu-from-windows) made one. A copy from before the migration
+When the menu itself is damaged, put back the copy of the stick's `multibootusb/grub` you keep,
+which [step 1 of migration.md](migration.md#1-back-up-the-menu) made. In Windows, copy it back.
+On a Linux PC, run `./tools/linux/stick-restore-menu.sh` in the unpacked release, as
+[migration.md](migration.md#the-scripts-on-a-linux-pc) says. A copy from before the migration
 brings back entries that name kernel versions. Those boot only while `/boot` holds those
 kernels. Then run `sudo /usr/local/bin/kernel-updater check`. Its `tripwire` item shows what
 changed.
@@ -324,8 +327,10 @@ fallback, and it stays as it is until the new one has booted.
 Unless `grub.cfg` sets a default, GRUB starts the first entry of MultiBootUSB's menu once its
 timeout runs out. To have it start "Kali GNU/Linux" instead:
 
-1. From Windows, edit partition 1's `multibootusb/grub/grub.cfg` by hand. Keep its CRLF line
-   endings.
+1. From Windows or a Linux PC, edit partition 1's `multibootusb/grub/grub.cfg` by hand. Keep
+   its CRLF line endings. On a Linux PC, `udisksctl mount -b /dev/disk/by-label/BOOT` mounts
+   BOOT and prints where. vim keeps CRLF and shows `[dos]`. Then run
+   `udisksctl unmount -b /dev/disk/by-label/BOOT`.
 2. Add this line after the one that sets `timeout`. When a line sets `default` already, change
    that line instead:
 

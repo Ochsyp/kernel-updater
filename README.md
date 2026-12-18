@@ -38,7 +38,8 @@ apt removes that kernel, the entries point at files that are gone. `migrate` sol
 
 ## Get it
 
-Before a first migration, do steps 1 and 2 of [docs/migration.md](docs/migration.md) in Windows.
+Before a first migration, do steps 1 and 2 of [docs/migration.md](docs/migration.md) in Windows
+or on a Linux PC.
 
 Install a published release from the
 [releases page](https://github.com/Ochsyp/kernel-updater/releases). Each release holds
@@ -125,14 +126,14 @@ question exits 10), and changes nothing with `--dry-run`. Name the tool by its f
 
 ```mermaid
 flowchart TD
-  A["Steps 1-3: back up the menu and leave<br>the stick clean in Windows; install in Kali"] --> B["Step 4: migrate --stage detect"]
+  A["Steps 1-3: back up the menu and leave<br>the stick clean; install in Kali"] --> B["Step 4: migrate --stage detect"]
   B --> C["Step 5: check"]
   C --> D["Step 6: migrate --stage system"]
   D --> E{"Step 7: do both pairs of links load<br>at the GRUB prompt, natively and in the VM?"}
   E -->|no| X["migrate --rollback, and stop"]
   E -->|yes| F["Step 8: migrate --stage menu"]
   F --> G{"Did it write<br>partition 1 itself?"}
-  G -->|no, it exported| H["Copy the files from output_dir<br>to BOOT in Windows, then check"]
+  G -->|no, it exported| H["Copy the files from output_dir<br>to BOOT from Windows or a Linux PC, then check"]
   G -->|yes| I{"Step 9: do the new entries boot,<br>natively and in the VM?"}
   H --> I
   I -->|no| Y["Boot the legacy entries, then<br>migrate --rollback; copy its export, if any"]
@@ -266,7 +267,7 @@ guard, as [docs/internals.md](docs/internals.md#the-hooks) says.
 - `share/`: the menu template, the baseline's file list, GRUB 2.02's lists and the version.
 - `examples/`: an example configuration and `grub.cfg`.
 - `contrib/`: the initramfs script for live and forensic mode.
-- `tools/`: the Windows scripts of the migration.
+- `tools/`: the scripts of the migration's steps in Windows and on a Linux PC.
 - `docs/`: the guides and references listed below, and two pages for contributors, `testing.md`
   and `writing.md`, which the release archive leaves out.
 - `tests/`, `ci/`, `.github/` and `.githooks/`: the tests, CI and the repository standard, for
