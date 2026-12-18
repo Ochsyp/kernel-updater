@@ -95,12 +95,16 @@ They also refuse while a VM runs on the PC, VirtualBox, VMware or QEMU, since it
 the stick. Shut it down first.
 
 `stick-copy-export.sh` and `stick-restore-menu.sh` write only a FAT BOOT. On an NTFS BOOT they
-refuse, and you do that step in Windows.
+refuse. Then copy an export in Windows, or run its menu or finalize stage again in Kali booted
+natively, which writes an NTFS BOOT itself. Put a menu back in Windows, with step E.
 
-They write only the files that differ, each under a temporary name, and read it back from the
-stick, past the PC's cache. It must have the sum its source had before the question. Only then do
-they rename it into place and wait until the stick holds it. An unplug leaves each file whole,
-old or new. When a write fails, they stop and say so: then do not boot the stick.
+They read each file on the stick past the PC's cache, and write only those that differ, each
+under a temporary name. A file read back from the stick must have the sum its source had before
+the question. Only then do they rename it into place and wait until the stick holds it. An unplug
+leaves each file whole, old or new.
+
+Before they report success, they flush BOOT once more. When a write fails, they stop and say so:
+then do not boot the stick, and run the script again.
 
 The scripts:
 

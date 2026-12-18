@@ -54,7 +54,9 @@ for name in "${KS_FILES[@]}"; do
 done
 
 ks_find_boot
-ks_need_fat
+ks_need_fat "Copy the export in Windows instead, as docs/migration.md says. An export of the" \
+    "menu or finalize stage may instead be replaced by running that stage again in Kali booted" \
+    "natively, which writes an NTFS BOOT itself."
 echo "This copies ${#KS_FILES[@]} file(s) from $dir into BOOT ($KS_DEV) multibootusb/grub:"
 printf '  %s\n' "${KS_FILES[@]}"
 ks_confirm "Type yes to go on:"

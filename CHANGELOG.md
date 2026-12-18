@@ -7,6 +7,22 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Linux scripts compare the stick's files past the PC's cache, and flush BOOT once more
+  before they report success. A run after a failed write no longer reports success from the
+  cache.
+- A stick this Linux runs from is refused also when its root is mounted more than once. An
+  `lsblk` older than util-linux 2.37 keeps the check by one mount per device.
+- `stick-copy-menu.sh` and `stick-restore-menu.sh` take no argument: given one, as `--help`, they
+  print their usage and exit 64, as `stick-copy-export.sh` does.
+- Ctrl-C while `stick-copy-menu.sh` copies the menu leaves no `.partial` folder.
+- A `grub.cfg` that cannot be read once the copies were checked stops the script, instead of
+  printing an empty sum and then success.
+- A signal at the very start of the clean-up no longer skips the unmount.
+- On an NTFS BOOT, `stick-copy-export.sh` also names running the stage again in Kali booted
+  natively, and `stick-restore-menu.sh` names step E.
+
 ## [1.1.1] - 2026-12-18
 
 Safer steps from a Linux PC. Install it over 1.1.0 the same way; nothing is to be migrated, and

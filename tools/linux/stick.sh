@@ -13,8 +13,9 @@ shopt -s inherit_errexit
 # and what tells this stick apart from another one: the partition table's UUID (lsblk's PTUUID)
 # and the UUID of BOOT's file system.
 KS_DEV="" KS_DISK="" KS_FS="" KS_ID="" KS_UUID=""
-# Where BOOT is mounted, whether this script mounted it, and the temporary file ks_put is writing.
-KS_MNT="" KS_MOUNTED=0 KS_TMP=""
+# Where BOOT is mounted, whether this script mounted it, the temporary file ks_put is writing, and
+# a folder of the user's that a script is filling, which is removed when the script ends early.
+KS_MNT="" KS_MOUNTED=0 KS_TMP="" KS_PARTIAL=""
 # The files ks_copy_files writes, in order, their SHA-256 sums, and how many it wrote.
 KS_FILES=()
 declare -A KS_SUMS=()
@@ -26,15 +27,20 @@ ks_stop() {
 }
 
 # At the end, however the script ends, and with signals ignored so that it runs to its end:
-# remove the temporary file a write left, and unmount BOOT when this script mounted it and it is
-# still the BOOT it mounted (ks_ours). Says so, and sets the exit status to 1, when BOOT stays
-# mounted; says nothing when it is gone, as when the stick was pulled.
+# remove the temporary file a write left and an unfinished folder, and unmount BOOT when this
+# script mounted it and it is still the BOOT it mounted (ks_ours). Says so, and sets the exit
+# status to 1, when BOOT stays mounted; says nothing when it is gone, as when the stick was
+# pulled.
 ks_exit() {
     local status=$?
-    trap - EXIT
+    # Signals first: one that came between the two would end the script here, past the unmount.
     trap '' HUP INT TERM
+    trap - EXIT
     if [[ -n $KS_TMP ]]; then
         rm -f -- "$KS_TMP" 2> /dev/null || true
+    fi
+    if [[ -n $KS_PARTIAL ]]; then
+        rm -rf -- "$KS_PARTIAL" 2> /dev/null || true
     fi
     if (( KS_MOUNTED )); then
         if ks_ours; then
@@ -65,6 +71,15 @@ ks_need() {
             "udisks2, then run this again. Nothing was changed."
         ks_stop "$tool is not installed: install it, then run this again. Nothing was changed."
     done
+}
+
+# Stop with a usage error, exit 64, when a script that takes no argument got one: an option such
+# as --help must not run the step.
+ks_no_args() {
+    if (( $# > 0 )); then
+        echo "Usage: ${0##*/}, which takes no argument. docs/migration.md says what it does." >&2
+        exit 64
+    fi
 }
 
 # Stop when the script runs as root: it reaches BOOT through udisks as the user, and keeps the
@@ -122,22 +137,40 @@ ks_system_mount() {
     [[ $1 == / || $1 == '[SWAP]' || $1 =~ ^/(boot|usr|run/live|lib/live)(/|$) ]]
 }
 
+# Print the first of the mount points MOUNTS, one per line, that ks_system_mount takes, or return
+# 1 when there is none.
+ks_system_mounts() {
+    local mount
+    while IFS= read -r mount; do
+        if ks_system_mount "$mount"; then
+            printf '%s
+' "$mount"
+            return 0
+        fi
+    done <<< "$1"
+    return 1
+}
+
 # Find the stick's BOOT: the one partition labelled BOOT, FAT or NTFS, on a USB disk that this
 # Linux does not run from, while no VM runs here (ks_no_vm). Sets KS_DEV, KS_DISK, KS_FS, KS_ID
 # and KS_UUID, or stops with the sentence that says why there is none. Changes nothing.
 ks_find_boot() {
-    local line list row=0 i up hops dev disk
+    local line list row=0 i up hops dev disk sys columns
     local -A f=() index=() usb=() other=()
     local -a name=() parent=() type=() fstype=() tran=() ptuuid=() mnt=() uuid=() found=()
     ks_no_vm
-    list=$(lsblk -P -p -o NAME,PKNAME,TYPE,LABEL,FSTYPE,TRAN,PTUUID,MOUNTPOINT,UUID) ||
-        ks_stop "lsblk failed, as it says above, so this cannot look for BOOT. Nothing was changed."
+    # MOUNTPOINTS lists every mount of a device, as a root mounted more than once; MOUNTPOINT
+    # names one of them. An lsblk older than util-linux 2.37 knows only MOUNTPOINT.
+    columns=NAME,PKNAME,TYPE,LABEL,FSTYPE,TRAN,PTUUID
+    list=$(lsblk -P -p -o "$columns,MOUNTPOINTS,UUID" 2> /dev/null) ||
+        list=$(lsblk -P -p -o "$columns,MOUNTPOINT,UUID") || ks_stop "lsblk failed, as it says" \
+        "above, so this cannot look for BOOT. Nothing was changed."
     while IFS= read -r line; do
         ks_fields "$line" f
         [[ -n ${f[NAME]:-} ]] || continue
         name[row]=${f[NAME]} parent[row]=${f[PKNAME]:-} type[row]=${f[TYPE]:-}
         fstype[row]=${f[FSTYPE]:-} tran[row]=${f[TRAN]:-} ptuuid[row]=${f[PTUUID]:-}
-        mnt[row]=${f[MOUNTPOINT]:-} uuid[row]=${f[UUID]:-}
+        mnt[row]=${f[MOUNTPOINTS]:-${f[MOUNTPOINT]:-}} uuid[row]=${f[UUID]:-}
         [[ -n ${index[${name[row]}]+set} ]] || index[${name[row]}]=$row
         [[ ${f[LABEL]:-} == BOOT && ${type[row]} == part ]] && found+=("$row")
         row=$((row + 1))
@@ -182,13 +215,13 @@ ks_find_boot() {
     # the stick or of a device on it, tells; a data partition the desktop mounted does not, nor
     # an unlocked partition of the stick that is not mounted, as neither writes BOOT.
     for (( i = 0; i < row; i++ )); do
-        ks_system_mount "${mnt[i]}" || continue
+        sys=$(ks_system_mounts "${mnt[i]}") || continue
         up=${name[i]} hops=0
         while [[ -n $up && $up != "$disk" ]] && (( hops++ < 16 )); do
             up=${index[$up]:+${parent[${index[$up]}]}}
         done
         if [[ $up == "$disk" ]]; then
-            ks_stop "A partition of the stick is in use on this PC (${mnt[i]}): this Linux runs" \
+            ks_stop "A partition of the stick is in use on this PC ($sys): this Linux runs" \
                 "from the stick, where kernel-updater writes BOOT itself. Use these steps on" \
                 "another Linux PC. Nothing was changed."
         fi
@@ -198,11 +231,12 @@ ks_find_boot() {
     KS_ID=${ptuuid[i]:-${ptuuid[up]}}
 }
 
-# Stop unless BOOT is FAT. The scripts that write take no NTFS BOOT: a rename over a file there
-# is not safe, and Windows may have left the volume hibernated.
+# Stop unless BOOT is FAT, saying ROUTE..., the way to do the step on an NTFS BOOT. The scripts that
+# write take no NTFS BOOT: a rename over a file there is not safe, and Windows may have left the
+# volume hibernated.
 ks_need_fat() {
     [[ $KS_FS == vfat ]] || ks_stop "BOOT ($KS_DEV) is NTFS, and this script writes only a FAT" \
-        "BOOT. Do this step in Windows instead, as docs/migration.md says. Nothing was changed."
+        "BOOT. $* Nothing was changed."
 }
 
 # Stop unless BOOT is still the one ks_find_boot found before the question: the question may wait
@@ -327,10 +361,10 @@ ks_tree_sums() {
 }
 
 # Write SOURCE to DEST on the stick, the file FILE below multibootusb/grub, which ks_mount found
-# free of links, SOURCE having the SHA-256 WANT that was checked before the question: into DEST.ku-new, synced, read back from
-# the stick (ks_sum_stick), and only when it has WANT renamed into place and the rename synced,
-# so that DEST is whole, old or new, and new only once checked. Stops, naming FILE and the DONE
-# files written before it, when a step fails.
+# free of links, SOURCE having the SHA-256 WANT that was checked before the question: into
+# DEST.ku-new, synced, read back from the stick (ks_sum_stick), and only when it has WANT renamed
+# into place and the rename synced, so that DEST is whole, old or new, and new only once checked.
+# Stops, naming FILE and the DONE files written before it, when a step fails.
 ks_put() {
     local source=$1 dest=$2 want=$3 file=$4 done=$5 have
     have=$(ks_sum "$source") || have=""
@@ -356,20 +390,25 @@ ks_put() {
 }
 
 # Write each file KS_FILES names from the folder FROM into the folder TO on the stick, in that
-# order and through ks_put: only those whose SHA-256 on the stick differs from KS_SUMS. Sets
-# KS_COPIED to how many it wrote. Stops when BOOT is no longer the stick it began on.
+# order and through ks_put: only those whose SHA-256, as the stick holds it, differs from
+# KS_SUMS. Then flush BOOT once more, even when nothing was written: a run before may have
+# stopped with a file put in place but not yet on the stick, which the PC's cache would show.
+# Sets KS_COPIED to how many it wrote. Stops when the flush fails, or when BOOT is no longer the
+# stick it began on.
 ks_copy_files() {
     local from=$1 to=$2 file have
     KS_COPIED=0
     for file in "${KS_FILES[@]}"; do
         have=""
         if [[ -f $to/$file ]]; then
-            have=$(ks_sum "$to/$file") || have=""
+            have=$(ks_sum_stick "$to/$file") || have=""
         fi
         [[ $have != "${KS_SUMS[$file]}" ]] || continue
         ks_put "$from/$file" "$to/$file" "${KS_SUMS[$file]}" "$file" "$KS_COPIED"
         KS_COPIED=$((KS_COPIED + 1))
     done
+    sync -f -- "$to" || ks_stop "Writing to the stick failed at the end, after $KS_COPIED" \
+        "file(s), so the stick may not hold them whole. Do not boot the stick: run this again."
     ks_ours || ks_stop "BOOT ($KS_DEV) is no longer the stick, mounted at $KS_MNT, that the" \
         "files were written to, so this cannot say which stick holds them. Plug in only the" \
         "stick, then run this again."
