@@ -8,7 +8,8 @@ says which checks to run before a pull request.
 
 The tests point the tool at files and tools of their own through these variables. The tool takes
 them from the environment only with `KU_TEST=1`, which the tests set. So a stray `KU_ROOT` never
-reaches the hooks.
+reaches the hooks. `KU_TEST=1` also lets the scripts in `tools/linux` run as root, which
+`tests/fat/linux.bats` needs.
 
 | Variable | Stands in for |
 |---|---|
@@ -89,6 +90,14 @@ those of one suite. The suites in `tests/` run with stub tools and need no root:
     - each refuses, changing nothing, when BOOT is not there, is there twice, is not FAT or holds no
       MultiBootUSB menu;
     - each works on a BOOT without a drive letter, and touches no letter.
+- `linux-tools.bats`:
+  - runs the Linux scripts in `tools/linux` with stub `lsblk`, `findmnt` and `udisksctl`, and a
+    folder that stands for BOOT;
+  - covers:
+    - each refusal that changes nothing, as migration.md lists them, and the refusal of root;
+    - each mounts only a BOOT that is not mounted, and unmounts only what it mounted;
+    - the copy of the menu, the export and the restored menu, each of the right stick and only
+      after a `yes`.
 
 ## Suites that change the system
 
@@ -127,7 +136,9 @@ These three run real tools:
     - every deploy mode exporting;
     - the tripwire and the "not cleanly unmounted" flag;
     - `--write-fat` under a stub VMware, each check before it, and a copy of partition 1 after every
-      step the writer syncs passing `fsck.vfat -n`, FAT16 too.
+      step the writer syncs passing `fsck.vfat -n`, FAT16 too;
+    - the scripts in `tools/linux` with the real `lsblk` and `findmnt` and a `udisksctl` that
+      mounts with `mount`: the copies land whole and leave the volume clean.
 
 With its variable set, the container suite fails anywhere but in a container, and the NTFS suite
 when not run as root. Without the variable, each skips, and

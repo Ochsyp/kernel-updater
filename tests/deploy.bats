@@ -697,13 +697,15 @@ not changed, but multibootusb/grub/kali.cfg was written before it"* ]]
     [ "$(< "$OUT/SHA256SUMS")" = "$(sha256 "$OUT/kali.cfg")  kali.cfg"$'\n'"$(sha256 \
         "$OUT/grub.cfg")  grub.cfg" ]
     (cd "$OUT" && sha256sum -c --quiet SHA256SUMS)
-    grep -q -F 'copy them, in this order, into BOOT:\multibootusb\grub\ on the stick,' \
-        "$OUT/DEPLOY.txt"
+    grep -q -F 'there: in Windows into BOOT:\multibootusb\grub\, or from a' "$OUT/DEPLOY.txt"
+    grep -q -F 'Linux PC with tools/linux/stick-copy-export.sh of the release' "$OUT/DEPLOY.txt"
+    # tools/linux/stick-copy-export.sh takes the names from lines indented by five spaces.
+    [ "$(grep -c -E '^ {5}(kali|grub)\.cfg$' "$OUT/DEPLOY.txt")" -eq 2 ]
     # Library code started without bin/kernel-updater names the installed path.
     grep -q -F "run 'sudo /usr/local/bin/kernel-updater check' to confirm" "$OUT/DEPLOY.txt"
     [ "$(grep -n -E '^ +(kali|grub)\.cfg$' "$OUT/DEPLOY.txt" | cut -d : -f 2 | tr -d ' ')" = \
         $'kali.cfg\ngrub.cfg' ]
-    [[ "$stderr" == *"info: exported 2 file(s) to $OUT: copy them to the stick from Windows"* ]]
+    [[ "$stderr" == *"info: exported 2 file(s) to $OUT: copy them to the stick from Windows or a Linux PC as DEPLOY.txt there says"* ]]
     [ -z "$(find "$OUT" -name '.*')" ]
     # Only root can enter it; Git Bash on Windows keeps no such mode.
     if [[ $OSTYPE == linux* ]]; then

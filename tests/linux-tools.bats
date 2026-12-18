@@ -98,9 +98,11 @@ make_export() {
     printf 'menuentry "Kali" {\r\n\tconfigfile /multibootusb/grub/kali.cfg\r\n}\r\n#new\r\n' \
         > "$dir/grub.cfg"
     printf '%s\n' "kernel-updater export" "" "These files are for the stick's partition 1." "" \
-        "1. In Windows, copy them, in this order, into BOOT:\\multibootusb\\grub\\ on the stick," \
-        "   replacing the files of the same name there:" "" "     kali.cfg" "     grub.cfg" "" \
-        "2. Let Windows finish writing to the stick before you boot from it." > "$dir/DEPLOY.txt"
+        "1. Copy them, in this order, into multibootusb/grub on the stick, replacing the" \
+        "   files of the same name there: in Windows into BOOT:\\multibootusb\\grub\\, or from a" \
+        "   Linux PC with tools/linux/stick-copy-export.sh of the release, given this folder:" \
+        "" "     kali.cfg" "     grub.cfg" "" \
+        "2. Eject the stick before you boot from it." > "$dir/DEPLOY.txt"
     : > "$dir/SHA256SUMS"
     for name in kali.cfg grub.cfg; do
         (cd "$dir" && sha256sum "$name") >> "$dir/SHA256SUMS"

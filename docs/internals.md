@@ -39,7 +39,7 @@ flowchart TD
    [Writing FAT](#writing-fat) holds. Without the flag its files are exported; with it, a failed
    check refuses the run.
 2. On NTFS, `deploy = export` always exports.
-3. In a VM, `auto` and `direct` export, since Windows may have partition 1 mounted on the host.
+3. In a VM, `auto` and `direct` export, since the host may have partition 1 mounted.
 4. Natively, `auto` and `direct` write when they can mount partition 1 for writing; else they
    export.
 5. `path` writes through the share at `p1_path` while it serves; else it exports.
@@ -212,12 +212,13 @@ The export writes the files to `output_dir`, with `SHA256SUMS` and `DEPLOY.txt`.
 that is not as [commands.md, Configuration](commands.md#configuration) requires refuses the
 export with 78.
 
-`DEPLOY.txt` says to copy the files to `BOOT:\multibootusb\grub\` from Windows, and to run
+`DEPLOY.txt` says to copy the files to the stick's `multibootusb/grub`, from Windows or with
+`tools/linux/stick-copy-export.sh` from a Linux PC, and to run
 `sudo /usr/local/bin/kernel-updater check`. The `deployed` item of that check then compares the
 stick with the export.
 
 The export first removes the files of the earlier export that the new one lacks. So none is left
-for Windows to copy, and `output_dir` holds the latest export only.
+to copy, and `output_dir` holds the latest export only.
 
 ## The hooks
 
