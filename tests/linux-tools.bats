@@ -542,7 +542,7 @@ EOF
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 1 ]
     [[ "$output" == *"kali.cfg read back from the stick differs from what was written"* ]]
-    grep -qx "dd if=$tmp iflag=direct bs=1M status=none" "$STUB_LOG"
+    grep -qx "dd if=$tmp iflag=direct bs=1M count=1 status=none" "$STUB_LOG"
     stick_untouched
 }
 

@@ -347,9 +347,13 @@ ks_sha256() {
 # past the page cache, where its file system can open it so, and else as ks_sum does. A direct
 # read that fails half way fails here too: it is the stick that could not be read.
 ks_sum_stick() {
-    local sum
+    local sum size
     if dd if="$1" iflag=direct count=0 status=none 2> /dev/null; then
-        sum=$(dd if="$1" iflag=direct bs=1M status=none 2> /dev/null | sha256sum) || return 1
+        # Exactly the blocks the file has: after its short last block, a further direct read
+        # would start at an offset FAT refuses.
+        size=$(stat -c %s -- "$1") || return 1
+        sum=$(dd if="$1" iflag=direct bs=1M count=$(( (size + 1048575) / 1048576 )) \
+            status=none 2> /dev/null | sha256sum) || return 1
         printf '%s\n' "${sum%% *}"
     else
         ks_sum "$1"
