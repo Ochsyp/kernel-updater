@@ -234,6 +234,35 @@ EOF
     grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
 }
 
+@test "A data partition of the stick that the desktop mounted does not stop the scripts" {
+    local dir
+    dir=$(make_export)
+    row /dev/sdb3 /dev/sdb part Data exfat "" 5ca1ab1e /run/media/user/Data
+    run_tool stick-copy-menu
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"The copy matches the stick." ]]
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"The stick holds the export."* ]]
+}
+
+@test "A partition of the stick mounted at / or /boot, or BOOT as a live medium, is refused" {
+    local mount
+    for mount in / /boot /run/live/medium; do
+        : > "$FAKE/lsblk"
+        default_disks
+        if [[ $mount == /run/live/* ]]; then
+            row /dev/sdb1 /dev/sdb part BOOT vfat "" 5ca1ab1e "$mount"
+        else
+            row /dev/sdb3 /dev/sdb part "" ext4 "" 5ca1ab1e "$mount"
+        fi
+        run_tool stick-copy-menu
+        [ "$status" -eq 1 ]
+        [[ "$output" == "/dev/sdb"[13]" on the stick is in use on this PC ($mount): this Linux runs from the stick"* ]]
+    done
+    run ! grep -q '^udisksctl' "$STUB_LOG"
+}
+
 @test "Each Linux script refuses to run as root, before it looks for BOOT" {
     local name
     mkstub id <<< 'echo 0'

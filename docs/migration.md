@@ -87,7 +87,8 @@ Each script refuses with a plain sentence, and changes nothing, when BOOT:
 - is not there, or is there twice;
 - is not FAT or NTFS;
 - holds no `multibootusb/grub/grub.cfg`;
-- is on a disk with another partition in use on this PC, as when this Linux runs from the stick.
+- is on the stick this Linux runs from, as Kali on the stick does. A data partition of the stick
+  that the desktop mounted does not count.
 
 They also refuse while a VM runs on the PC, VirtualBox, VMware or QEMU, since it may run Kali from
 the stick. Shut it down first.

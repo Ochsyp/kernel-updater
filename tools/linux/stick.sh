@@ -70,6 +70,14 @@ ks_no_vm() {
     fi
 }
 
+# Return 0 when MOUNTPOINT is one a running Linux runs from: the root, swap, a system folder
+# such as /boot, /usr or /home, or the medium of a live system. A data mount, as under /media,
+# /run/media or /mnt, is none.
+ks_system_mount() {
+    [[ $1 == / || $1 == '[SWAP]' ]] ||
+        [[ $1 =~ ^/(boot|usr|var|home|etc|opt|srv|root|lib/live|run/live)(/|$) ]]
+}
+
 # Find the stick's BOOT: the one partition labelled BOOT, FAT or NTFS, on a USB disk of which
 # nothing else is mounted on this PC, while no VM runs here (ks_no_vm). Sets KS_DEV, KS_DISK and
 # KS_ID, or stops with the sentence that says why there is none. Changes nothing.
@@ -102,7 +110,8 @@ ks_find_boot() {
     # A partition listed under two parents shows twice; it is still one.
     local -A usb=() other=()
     for i in "${found[@]}"; do
-        up=${index[${parent[i]:-}]:-}
+        up=""
+        [[ -z ${parent[i]:-} ]] || up=${index[${parent[i]}]:-}
         if [[ -n $up && ${type[up]:-} == disk && ${tran[up]:-} == usb ]]; then
             usb[${name[i]}]=$i
         else
@@ -133,10 +142,11 @@ ks_find_boot() {
         *) ks_stop "BOOT ($dev) is ${fs:-of no known type}, not FAT or NTFS, so it is not the" \
             "MultiBootUSB stick. Nothing was changed." ;;
     esac
-    # Kali on the stick, booted natively or in a VM, has the stick's other partitions in use:
-    # there kernel-updater writes BOOT itself, and a second writer must stay away.
+    # Kali on the stick, booted natively, runs from the stick's partitions: there kernel-updater
+    # writes BOOT itself, and a second writer must stay away. A mount this system runs from, of
+    # the stick or of a device on it, tells; a data partition the desktop mounted does not.
     for (( i = 0; i < row; i++ )); do
-        [[ -n ${mnt[i]:-} && ${name[i]} != "$dev" ]] || continue
+        ks_system_mount "${mnt[i]:-}" || continue
         up=${name[i]} hops=0
         while [[ -n $up && $up != "$disk" ]] && (( hops++ < 16 )); do
             up=${index[$up]:+${parent[${index[$up]}]:-}}
@@ -283,12 +293,12 @@ ks_confirm() {
 # Stop unless BOOT is still the one ks_find_boot found and where ks_mount found it: the question
 # before a write may wait long, and the stick may be another one by then.
 ks_same_boot() {
-    local dev=$KS_DEV disk=$KS_DISK id=$KS_ID mnt=$KS_MNT
+    local dev=$KS_DEV disk=$KS_DISK id=$KS_ID where=$KS_MNT
     local -a mounts=()
     ks_find_boot
     mapfile -t mounts < <(ks_mounts "$KS_DEV")
     if [[ $KS_DEV != "$dev" || $KS_DISK != "$disk" || $KS_ID != "$id" ]] ||
-        (( ${#mounts[@]} != 1 )) || [[ ${mounts[0]%%$'\t'*} != "$mnt" ]]; then
+        (( ${#mounts[@]} != 1 )) || [[ ${mounts[0]%%$'\t'*} != "$where" ]]; then
         KS_DEV=$dev KS_DISK=$disk KS_ID=$id
         ks_stop "BOOT is not the one it was before the question. Nothing was changed."
     fi

@@ -132,14 +132,13 @@ p1_clean() {
     [ -f "$view/multibootusb/grub/kali.cfg" ]
 }
 
-@test "The Linux scripts refuse a real stick whose partition 2 is mounted on this PC" {
-    local before
-    before=$(p1_sum)
+@test "A real stick whose partition 2 is mounted as data still has its menu copied" {
     mkdir -p "$BATS_TEST_TMPDIR/p2"
     mount "${STICK_LOOP}p2" "$BATS_TEST_TMPDIR/p2"
     run_tool stick-copy-menu
-    [ "$status" -eq 1 ]
-    [[ "$output" == "${STICK_LOOP}p2 on the stick is in use on this PC ($BATS_TEST_TMPDIR/p2): this Linux runs from the stick"* ]]
-    [ "$(p1_sum)" = "$before" ]
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"The copy matches the stick." ]]
+    # Partition 2 stays mounted, as it was, and partition 1 is unmounted again.
+    [ "$(findmnt -n -S "${STICK_LOOP}p2" -o TARGET)" = "$BATS_TEST_TMPDIR/p2" ]
     [ -z "$(findmnt -n -S "${STICK_LOOP}p1")" ]
 }
