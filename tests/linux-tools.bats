@@ -377,7 +377,8 @@ EOF
     # The sums of the stick cannot be read.
     real=$(command -v cp)
     rm "$STUB_BIN/cp"
-    mkstub xargs <<< 'exit 123'
+    # It reads what find and sort give it, as xargs does, so that sort sees no broken pipe.
+    mkstub xargs <<< 'cat > /dev/null; exit 123'
     run_tool stick-copy-menu
     [ "$status" -eq 1 ]
     [ "$output" = "Cannot read the stick's menu. The stick was not changed; run this again." ]
