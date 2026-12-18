@@ -161,7 +161,6 @@ p1_clean() {
     [ -n "$offset" ]
     printf 'KU' | dd of="${STICK_LOOP}p1" bs=1 seek="$offset" conv=notrunc oflag=sync status=none
     want=$(printf 'KU%s\n' "${marker#ku}" | sha256sum | cut -d ' ' -f 1)
-    printf '# dd nocache: %s\n' "$(dd if="$file" iflag=nocache count=0 status=none 2>&1 || echo "status $?")" >&3
     run bash -c '. "$1"; ks_sum_stick "$2"' _ "$REPO_DIR/tools/linux/stick.sh" "$file"
     [ "$status" -eq 0 ]
     [ "$output" = "$want" ]
