@@ -147,3 +147,17 @@ p1_clean() {
     [ "$(findmnt -n -S "${STICK_LOOP}p2" -o TARGET)" = "$BATS_TEST_TMPDIR/p2" ]
     [ -z "$(findmnt -n -S "${STICK_LOOP}p1")" ]
 }
+
+@test "The read-back past the page cache gives the sum of a file on real FAT" {
+    local view file bs
+    view=$(mount_p1 ro "$BATS_TEST_TMPDIR")
+    file=$view/multibootusb/grub/grub.cfg
+    run bash -c '. "$1"; ks_sum_stick "$2"' _ "$REPO_DIR/tools/linux/stick.sh" "$file"
+    # What a direct read says here, in the TAP output.
+    printf '# ks_sum_stick: %s\n' "${lines[@]}" >&3
+    for bs in 512 4096 1M; do
+        printf '# dd bs=%s: %s\n' "$bs" "$(dd if="$file" iflag=direct bs="$bs" status=none 2>&1 > /dev/null | head -n 2 | tr '\n' ' ')" >&3
+    done
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(sha256sum < "$file" | cut -d ' ' -f 1)" ]
+}
