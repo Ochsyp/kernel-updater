@@ -7,6 +7,16 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
+The stick's steps from a Linux PC. Install it over 1.0.2 the same way; nothing is to be migrated,
+and the configuration, the baseline and the backups stay as they are. What you may notice:
+
+- On a Linux PC, the scripts in `tools/linux` of the release copy the stick's menu, copy an export
+  onto the stick and put the menu back, without root. The migration guide, The scripts on a
+  Linux PC, says how.
+- `DEPLOY.txt` in an export names that script beside the Windows folder.
+
 ### Added
 
 - Three scripts in `tools/linux` do the stick's steps from a Linux PC, without root: copy the
@@ -419,7 +429,8 @@ feature once.
 - `update_kernel.sh`, the original script, with its tests. Use `kernel-updater` as
   `docs/migration.md` describes, and `docs/runbook.md` for routine use and recovery.
 
-[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Ochsyp/kernel-updater/releases/tag/v1.0.0
