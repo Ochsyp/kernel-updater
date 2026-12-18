@@ -128,7 +128,7 @@ p1_clean() {
     [[ "$output" == *"The stick's grub.cfg is the saved one again." ]]
     p1_clean
     view=$(mount_p1 ro "$BATS_TEST_TMPDIR")
-    [ "$(cat "$view/multibootusb/grub/grub.cfg")" = "$STICK_GRUB_CFG" ]
+    cmp <(printf "%s" "$STICK_GRUB_CFG") "$view/multibootusb/grub/grub.cfg"
     [ -f "$view/multibootusb/grub/kali.cfg" ]
 }
 
