@@ -287,7 +287,7 @@ EOF
     echo "Error mounting /dev/sdb1: wrong fs type" > "$FAKE/mount-fail"
     run_tool stick-copy-menu
     [ "$status" -eq 1 ]
-    [[ "$output" == "BOOT (/dev/sdb1) cannot be mounted: Error mounting /dev/sdb1: wrong fs type."* ]]
+    [[ "$output" == "Error mounting /dev/sdb1: wrong fs type"$'\n'"BOOT (/dev/sdb1) cannot be mounted, as udisksctl says above."* ]]
     [ ! -e "$COPIES" ]
 }
 
@@ -306,7 +306,7 @@ EOF
     run_tool stick-copy-menu
     [ "$status" -eq 1 ]
     [[ "$output" == *"The copy matches the stick."* ]]
-    [[ "$output" == *"BOOT (/dev/sdb1) could not be unmounted: Error unmounting /dev/sdb1: target is busy. Close what uses it, then eject it in the file manager before you unplug the stick." ]]
+    [[ "$output" == *"Error unmounting /dev/sdb1: target is busy"$'\n'"BOOT (/dev/sdb1) could not be unmounted, as udisksctl says above. Close what uses it, then eject it in the file manager before you unplug the stick." ]]
 }
 
 @test "stick-copy-export.sh copies the files DEPLOY.txt lists once you type yes, and only those that differ" {
@@ -384,6 +384,46 @@ EOF
     stick_untouched
     # BOOT is unmounted as the one it mounted, /dev/sdb1.
     grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+}
+
+@test "A swapped stick that fails a check after the question leaves it alone, and the first unmounted" {
+    local dir
+    dir=$(make_export)
+    # The other stick's BOOT is ext4 and mounted by the desktop.
+    LSBLK_SUFFIX=.2 row /dev/sdc "" disk "" "" usb 5ca1ab2e ""
+    LSBLK_SUFFIX=.2 row /dev/sdc1 /dev/sdc part BOOT ext4 "" 5ca1ab2e /media/other
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"BOOT (/dev/sdc1) is ext4, not FAT or NTFS"* ]]
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+    run ! grep -q 'udisksctl unmount -b /dev/sdc1' "$STUB_LOG"
+    stick_untouched
+}
+
+@test "A file that reads back different after its write is named, and not called whole" {
+    local dir
+    dir=$(make_export)
+    # mv puts other bytes in place of kali.cfg, as a failing stick may.
+    mkstub mv << 'EOF'
+printf 'damaged\r\n' > "${@: -1}"
+rm -f -- "${@: -2:1}"
+EOF
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"kali.cfg on the stick differs from the copy after it was written, after 0 other file(s): the stick may be failing. Do not boot it; run this again." ]]
+    [[ "$output" != *"Each file on the stick is whole"* ]]
+}
+
+@test "A copy onto a BOOT the desktop mounted is synced before the script ends" {
+    local dir
+    dir=$(make_export)
+    printf '/dev/sdb1\t%s\trw,nosuid\n' "$STICK" > "$FAKE/mounts"
+    mkstub sync << 'EOF'
+exit 0
+EOF
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 0 ]
+    grep -qx "sync -f $(printf '%q' "$STICK/.")" "$STUB_LOG"
 }
 
 @test "stick-restore-menu.sh puts back the newest copy of this stick, and only what differs" {

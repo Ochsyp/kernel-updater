@@ -59,10 +59,10 @@ while IFS= read -r -d '' file; do
     if [[ -f $to/$relative && $(ks_sha256 "$to/$relative") == "$(ks_sha256 "$file")" ]]; then
         continue
     fi
-    ks_put "$file" "$to/$relative" || ks_stop "The copy failed at $relative, after $copied" \
-        "file(s): run this again. Each file on the stick is whole, the old or the new one."
+    ks_put "$file" "$to/$relative" || ks_put_failed $? "$relative" "$copied"
     copied=$((copied + 1))
 done < <(find "$from" -type f -print0 | LC_ALL=C sort -z)
+ks_flush
 echo "Copied $copied changed file(s); every other file on the stick was the same already."
 saved_sum=$(ks_sha256 "$from/grub.cfg")
 stick_sum=$(ks_sha256 "$to/grub.cfg")

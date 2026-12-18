@@ -91,8 +91,8 @@ those of one suite. The suites in `tests/` run with stub tools and need no root:
       MultiBootUSB menu;
     - each works on a BOOT without a drive letter, and touches no letter.
 - `linux-tools.bats`:
-  - runs the Linux scripts in `tools/linux` with stub `lsblk`, `findmnt` and `udisksctl`, and a
-    folder that stands for BOOT;
+  - runs the Linux scripts in `tools/linux` with stub `lsblk`, `findmnt`, `udisksctl` and
+    `pgrep`, and a folder that stands for BOOT;
   - covers:
     - each refusal that changes nothing, as migration.md lists them, and the refusal of root;
     - each mounts only a BOOT that is not mounted, and unmounts only what it mounted;

@@ -8,9 +8,9 @@
 set -Eeuo pipefail
 shopt -s inherit_errexit
 
-# The stick's BOOT once ks_find_boot found it: the partition, its disk, its filesystem and what
+# The stick's BOOT once ks_find_boot found it: the partition, its disk and what
 # tells the stick apart from another one, the partition table's UUID (lsblk's PTUUID).
-KS_DEV="" KS_DISK="" KS_FSTYPE="" KS_ID=""
+KS_DEV="" KS_DISK="" KS_ID=""
 # Where BOOT is mounted, and whether this script mounted it, so that it unmounts it at the end.
 KS_MNT="" KS_MOUNTED=0
 
@@ -71,8 +71,8 @@ ks_no_vm() {
 }
 
 # Find the stick's BOOT: the one partition labelled BOOT, FAT or NTFS, on a USB disk of which
-# nothing else is mounted on this PC, while no VM runs here (ks_no_vm). Sets KS_DEV, KS_DISK,
-# KS_FSTYPE and KS_ID, or stops with the sentence that says why there is none. Changes nothing.
+# nothing else is mounted on this PC, while no VM runs here (ks_no_vm). Sets KS_DEV, KS_DISK and
+# KS_ID, or stops with the sentence that says why there is none. Changes nothing.
 ks_find_boot() {
     local line key value row=0 i up hops
     ks_no_vm
@@ -111,36 +111,36 @@ ks_find_boot() {
         ks_stop "More than one partition is labelled BOOT, so this cannot tell which is the" \
             "stick: unplug the others and run this again. Nothing was changed."
     fi
+    # Set KS_* only once every check passed: a stop after the question unmounts KS_DEV, which
+    # must stay the BOOT this script mounted.
+    local dev disk fs id
     i=${found[0]}
-    KS_DEV=${name[i]}
-    KS_DISK=${parent[i]:-}
-    KS_FSTYPE=${fstype[i]:-}
-    KS_ID=${ptuuid[i]:-}
-    up=${index[$KS_DISK]:-}
+    dev=${name[i]} disk=${parent[i]:-} fs=${fstype[i]:-} id=${ptuuid[i]:-}
+    up=${index[$disk]:-}
     if [[ -z $up || ${type[up]:-} != disk || ${tran[up]:-} != usb ]]; then
-        ks_stop "BOOT ($KS_DEV) is not on a USB disk, so it is not the stick. Nothing was" \
-            "changed."
+        ks_stop "BOOT ($dev) is not on a USB disk, so it is not the stick. Nothing was changed."
     fi
-    [[ -n $KS_ID ]] || KS_ID=${ptuuid[up]:-}
-    case $KS_FSTYPE in
+    [[ -n $id ]] || id=${ptuuid[up]:-}
+    case $fs in
         vfat | ntfs | ntfs3) ;;
-        *) ks_stop "BOOT ($KS_DEV) is ${KS_FSTYPE:-of no known type}, not FAT or NTFS, so it is" \
-            "not the MultiBootUSB stick. Nothing was changed." ;;
+        *) ks_stop "BOOT ($dev) is ${fs:-of no known type}, not FAT or NTFS, so it is not the" \
+            "MultiBootUSB stick. Nothing was changed." ;;
     esac
     # Kali on the stick, booted natively or in a VM, has the stick's other partitions in use:
     # there kernel-updater writes BOOT itself, and a second writer must stay away.
     for (( i = 0; i < row; i++ )); do
-        [[ -n ${mnt[i]:-} && ${name[i]} != "$KS_DEV" ]] || continue
+        [[ -n ${mnt[i]:-} && ${name[i]} != "$dev" ]] || continue
         up=${name[i]} hops=0
-        while [[ -n $up && $up != "$KS_DISK" ]] && (( hops++ < 16 )); do
+        while [[ -n $up && $up != "$disk" ]] && (( hops++ < 16 )); do
             up=${index[$up]:+${parent[${index[$up]}]:-}}
         done
-        if [[ $up == "$KS_DISK" ]]; then
+        if [[ $up == "$disk" ]]; then
             ks_stop "${name[i]} on the stick is in use on this PC (${mnt[i]}): this Linux runs" \
                 "from the stick, where kernel-updater writes BOOT itself. Use these steps on" \
                 "another Linux PC. Nothing was changed."
         fi
     done
+    KS_DEV=$dev KS_DISK=$disk KS_ID=$id
 }
 
 # Print each mount of the device DEV as a line of its mount point, a tab and its options.
@@ -158,7 +158,7 @@ ks_mounts() {
 # unmounted at its exit. Stops when BOOT is mounted more than once, read-only for a MODE of rw,
 # or cannot be mounted, and when it holds no multibootusb/grub/grub.cfg.
 ks_mount() {
-    local mode=$1 out target options
+    local mode=$1 target options
     local -a mounts=() opts=()
     mapfile -t mounts < <(ks_mounts "$KS_DEV")
     if (( ${#mounts[@]} > 1 )); then
@@ -167,10 +167,11 @@ ks_mount() {
     fi
     if (( ${#mounts[@]} == 0 )); then
         [[ $mode == ro ]] && opts=(-o ro)
-        if ! out=$(udisksctl mount -b "$KS_DEV" "${opts[@]}" 2>&1); then
-            ks_stop "BOOT ($KS_DEV) cannot be mounted: ${out//$'\n'/ }. If the stick was" \
-                "unplugged without being ejected, see docs/migration.md, step 2. Nothing was" \
-                "changed."
+        # udisksctl writes its errors, and any password prompt of polkit, to the terminal.
+        if ! udisksctl mount -b "$KS_DEV" "${opts[@]}" > /dev/null; then
+            ks_stop "BOOT ($KS_DEV) cannot be mounted, as udisksctl says above. If the stick" \
+                "was unplugged without being ejected, see docs/migration.md, step 2. Nothing" \
+                "was changed."
         fi
         KS_MOUNTED=1
         trap ks_unmount EXIT
@@ -193,16 +194,23 @@ ks_mount() {
 # At exit, unmount BOOT when this script mounted it: after a write, only once the data is on the
 # stick. Says so when that fails, and then sets the exit status to 1.
 ks_unmount() {
-    local status=$? out
+    local status=$?
     (( KS_MOUNTED )) || return "$status"
     KS_MOUNTED=0
-    sync -f "$KS_MNT/." 2> /dev/null || sync
-    if ! out=$(udisksctl unmount -b "$KS_DEV" 2>&1); then
-        echo "BOOT ($KS_DEV) could not be unmounted: ${out//$'\n'/ }. Close what uses it," \
-            "then eject it in the file manager before you unplug the stick." >&2
+    ks_flush
+    if ! udisksctl unmount -b "$KS_DEV" > /dev/null; then
+        echo "BOOT ($KS_DEV) could not be unmounted, as udisksctl says above. Close what uses" \
+            "it, then eject it in the file manager before you unplug the stick." >&2
         exit 1
     fi
     exit "$status"
+}
+
+# Write what is cached for BOOT to the stick, the renames of ks_put included, whoever mounted it.
+ks_flush() {
+    if [[ -n $KS_MNT ]]; then
+        sync -f "$KS_MNT/." 2> /dev/null || sync
+    fi
 }
 
 # Say how to unplug the stick safely: power it off when this script unmounted BOOT, or else
@@ -233,7 +241,8 @@ ks_tree_sums() {
 
 # Write the file SOURCE to DEST on the stick: through DEST.ku-new, synced and renamed into place,
 # so that an unplug in the middle leaves DEST whole, old or new; then read DEST back. Returns 1,
-# leaving no DEST.ku-new behind where it can, when a step fails or DEST differs from SOURCE.
+# leaving no DEST.ku-new behind where it can, when a step fails, and 2 when DEST, once in place,
+# differs from SOURCE.
 ks_put() {
     local source=$1 dest=$2 want
     want=$(ks_sha256 "$source") || return 1
@@ -243,7 +252,17 @@ ks_put() {
         rm -f -- "$dest.ku-new" || true
         return 1
     fi
-    [[ $(ks_sha256 "$dest") == "$want" ]]
+    [[ $(ks_sha256 "$dest") == "$want" ]] || return 2
+}
+
+# Stop after ks_put returned STATUS for the file NAME, with COPIED files written before it.
+ks_put_failed() {
+    if (( $1 == 2 )); then
+        ks_stop "$2 on the stick differs from the copy after it was written, after $3 other" \
+            "file(s): the stick may be failing. Do not boot it; run this again."
+    fi
+    ks_stop "The copy failed at $2, after $3 file(s): run this again. Each file on the stick is" \
+        "whole, the old or the new one."
 }
 
 # Ask QUESTION and stop unless the answer, read from stdin, is yes.
@@ -263,7 +282,7 @@ ks_same_boot() {
     mapfile -t mounts < <(ks_mounts "$KS_DEV")
     if [[ $KS_DEV != "$dev" || $KS_DISK != "$disk" || $KS_ID != "$id" ]] ||
         (( ${#mounts[@]} != 1 )) || [[ ${mounts[0]%%$'\t'*} != "$mnt" ]]; then
-        KS_DEV=$dev
+        KS_DEV=$dev KS_DISK=$disk KS_ID=$id
         ks_stop "BOOT is not the one it was before the question. Nothing was changed."
     fi
 }
