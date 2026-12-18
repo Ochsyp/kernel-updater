@@ -46,7 +46,7 @@ Install a published release from the
 release's version, without the leading `v`, and run:
 
 ```bash
-v=1.0.1
+v=1.0.2
 curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/kernel-updater-$v.tar.gz"
 curl -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS

@@ -302,7 +302,7 @@ To get the scripts onto Windows, download the release there too. In PowerShell, 
 administrator, in a new empty folder, set `$v` to the version you installed in Kali and run:
 
 ```powershell
-$v = '1.0.1'
+$v = '1.0.2'
 curl.exe -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/kernel-updater-$v.tar.gz"
 curl.exe -fLO "https://github.com/Ochsyp/kernel-updater/releases/download/v$v/SHA256SUMS"
 $want = ((Select-String -Path SHA256SUMS -Pattern "  kernel-updater-$v.tar.gz$").Line -split '  ')[0]

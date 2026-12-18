@@ -7,6 +7,16 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-18
+
+Fixes and clearer guides for 1.0.1. Install it over 1.0.1 the same way; nothing is to be
+migrated, and the configuration, the baseline and the backups stay as they are. What you may
+notice:
+
+- Two messages about the VM no longer tell you to start it "through the launcher".
+- The README and the guides in `docs/` are shorter and say each thing once. The README adds an
+  optional check of a release's attestation.
+
 ### Changed
 
 - The privacy check lets through one ISO 9660 date in the old versions of a lint test. Its fields
@@ -397,6 +407,7 @@ feature once.
 - `update_kernel.sh`, the original script, with its tests. Use `kernel-updater` as
   `docs/migration.md` describes, and `docs/runbook.md` for routine use and recovery.
 
-[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Ochsyp/kernel-updater/releases/tag/v1.0.0
