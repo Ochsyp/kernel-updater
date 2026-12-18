@@ -8,17 +8,51 @@
 set -Eeuo pipefail
 shopt -s inherit_errexit
 
-# The stick's BOOT once ks_find_boot found it: the partition, its disk and what
-# tells the stick apart from another one, the partition table's UUID (lsblk's PTUUID).
-KS_DEV="" KS_DISK="" KS_ID=""
-# Where BOOT is mounted, and whether this script mounted it, so that it unmounts it at the end.
-KS_MNT="" KS_MOUNTED=0
+# The stick's BOOT once ks_find_boot found it: the partition, its disk, what tells the stick
+# apart from another one, the partition table's UUID (lsblk's PTUUID), and the UUID of BOOT's
+# file system, which tells this BOOT apart from another stick's of the same name.
+KS_DEV="" KS_DISK="" KS_ID="" KS_UUID=""
+# Where BOOT is mounted, whether this script mounted it, so that it unmounts it at the end, and
+# the temporary file ks_put is writing, which the end removes when a stop or a signal cut it off.
+KS_MNT="" KS_MOUNTED=0 KS_TMP=""
 
 # Print MESSAGE on stderr and stop the script with exit status 1.
 ks_stop() {
     printf '%s\n' "$*" >&2
     exit 1
 }
+
+# At the end, however the script ends: remove the temporary file a write left, and when this
+# script mounted BOOT, write what is cached to the stick and unmount it, but only while it is
+# still the BOOT this script mounted (ks_ours). Each step that fails says so and sets the exit
+# status to 1.
+ks_exit() {
+    local status=$?
+    trap - EXIT
+    if [[ -n $KS_TMP ]]; then
+        rm -f -- "$KS_TMP" 2> /dev/null || true
+        KS_TMP=""
+    fi
+    if (( KS_MOUNTED )); then
+        KS_MOUNTED=0
+        if ! ks_ours; then
+            echo "BOOT ($KS_DEV) is no longer the one this script mounted, so it is left as it" \
+                "is. Unplug the stick only after you ejected it in the file manager." >&2
+            status=1
+        elif ! ks_flush; then
+            (( status )) || ks_flush_failed
+            status=1
+        elif ! udisksctl unmount -b "$KS_DEV" > /dev/null; then
+            echo "BOOT ($KS_DEV) could not be unmounted, as udisksctl says above. Close what" \
+                "uses it, then eject it in the file manager before you unplug the stick." >&2
+            status=1
+        fi
+    fi
+    exit "$status"
+}
+trap ks_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Stop unless every TOOL is on PATH, naming the package that has it.
 ks_need() {
@@ -29,6 +63,7 @@ ks_need() {
             udisksctl) pkg=udisks2 ;;
             lsblk | findmnt) pkg=util-linux ;;
             pgrep) pkg=procps ;;
+            find | xargs) pkg=findutils ;;
             *) pkg=coreutils ;;
         esac
         ks_stop "$tool is not installed: install the package $pkg, then run this again." \
@@ -37,10 +72,9 @@ ks_need() {
 }
 
 # Stop when the script runs as root: it reaches BOOT through udisks as the user, and keeps the
-# copies of the menu in the user's own folder. KU_TEST=1 lets the tests that mount real
-# filesystems run it as root.
+# copies of the menu in the user's own folder.
 ks_not_root() {
-    if [[ $(id -u) == 0 && ${KU_TEST:-} != 1 ]]; then
+    if [[ $(id -u) == 0 ]]; then
         ks_stop "Run this as your own user, not as root or with sudo: udisks mounts the stick" \
             "for you. Nothing was changed."
     fi
@@ -60,14 +94,21 @@ ks_copy_folder() {
 
 # Stop while a VM runs on this PC: it may run Kali from the stick, which then must not be
 # mounted here too. VirtualBox hides from the user which devices it has open, so the check
-# looks for the VM's process instead: VirtualBox's, VMware's or QEMU's.
+# looks for the VM's process instead: VirtualBox's, VMware's or QEMU's, which libvirt and GNOME
+# Boxes start as qemu-kvm on some systems. Stops too when pgrep fails, as then no one can tell.
 ks_no_vm() {
-    local vm
-    vm=$(pgrep -l -x 'VirtualBoxVM|VBoxHeadless|vmware-vmx|qemu-system-.*' | head -n 1) || true
-    if [[ -n $vm ]]; then
-        ks_stop "A VM runs on this PC (${vm#* }), and it may have the stick: shut it down, then" \
-            "run this again. Nothing was changed."
-    fi
+    local vm status=0
+    vm=$(pgrep -l -x 'VirtualBoxVM|VBoxHeadless|vmware-vmx|qemu-system-.*|qemu-kvm') ||
+        status=$?
+    case $status in
+        0)
+            vm=${vm%%$'\n'*}
+            ks_stop "A VM runs on this PC (${vm#* }), and it may have the stick: shut it down," \
+                "then run this again. Nothing was changed." ;;
+        1) ;;
+        *) ks_stop "pgrep failed, so this cannot tell whether a VM runs on this PC and has the" \
+            "stick. Nothing was changed." ;;
+    esac
 }
 
 # Return 0 when MOUNTPOINT is one a running Linux runs from: the root, swap, a system folder
@@ -78,13 +119,14 @@ ks_system_mount() {
         [[ $1 =~ ^/(boot|usr|var|home|etc|opt|srv|root|lib/live|run/live)(/|$) ]]
 }
 
-# Find the stick's BOOT: the one partition labelled BOOT, FAT or NTFS, on a USB disk of which
-# nothing else is mounted on this PC, while no VM runs here (ks_no_vm). Sets KS_DEV, KS_DISK and
-# KS_ID, or stops with the sentence that says why there is none. Changes nothing.
+# Find the stick's BOOT: the one partition labelled BOOT, FAT or NTFS, on a USB disk that this
+# Linux does not run from, while no VM runs here (ks_no_vm). Sets KS_DEV, KS_DISK, KS_ID and
+# KS_UUID, or stops with the sentence that says why there is none. Changes nothing.
 ks_find_boot() {
     local line key value row=0 i up hops
     ks_no_vm
-    local -a name=() parent=() type=() label=() fstype=() tran=() ptuuid=() mnt=() found=()
+    local -a name=() parent=() type=() label=() fstype=() tran=() ptuuid=() mnt=() uuid=()
+    local -a found=()
     local -A index=()
     while IFS= read -r line; do
         while [[ $line =~ ^\ *([A-Z:-]+)=\"([^\"]*)\"(.*)$ ]]; do
@@ -99,13 +141,14 @@ ks_find_boot() {
                 TRAN) tran[row]=$value ;;
                 PTUUID) ptuuid[row]=$value ;;
                 MOUNTPOINT) mnt[row]=$value ;;
+                UUID) uuid[row]=$value ;;
             esac
         done
         [[ -n ${name[row]:-} ]] || continue
         [[ -n ${index[${name[row]}]+set} ]] || index[${name[row]}]=$row
         [[ ${label[row]:-} == BOOT && ${type[row]:-} == part ]] && found+=("$row")
         row=$((row + 1))
-    done < <(lsblk -P -p -o NAME,PKNAME,TYPE,LABEL,FSTYPE,TRAN,PTUUID,MOUNTPOINT)
+    done < <(lsblk -P -p -o NAME,PKNAME,TYPE,LABEL,FSTYPE,TRAN,PTUUID,MOUNTPOINT,UUID)
     # Only a BOOT on a USB disk counts: the PC's own disk may hold one too, as Ubuntu's /boot.
     # A partition listed under two parents shows twice; it is still one.
     local -A usb=() other=()
@@ -119,8 +162,11 @@ ks_find_boot() {
         fi
     done
     if (( ${#usb[@]} == 0 && ${#other[@]} > 0 )); then
-        ks_stop "BOOT (${name[${other[*]%% *}]}) is not on a USB disk, so it is not the stick." \
-            "Plug the stick in, then run this again. Nothing was changed."
+        for i in "${other[@]}"; do
+            break
+        done
+        ks_stop "BOOT (${name[i]}) is not on a USB disk, so it is not the stick. Plug the stick" \
+            "in, then run this again. Nothing was changed."
     fi
     if (( ${#usb[@]} == 0 )); then
         ks_stop "No BOOT was found on this PC. Looked for a partition labelled BOOT on a USB" \
@@ -132,9 +178,11 @@ ks_find_boot() {
     fi
     # Set KS_* only once every check passed: a stop after the question unmounts KS_DEV, which
     # must stay the BOOT this script mounted.
-    local dev disk fs id
-    i=${usb[*]}
-    dev=${name[i]} disk=${parent[i]:-} fs=${fstype[i]:-} id=${ptuuid[i]:-}
+    local dev disk fs id fsid
+    for i in "${usb[@]}"; do
+        break
+    done
+    dev=${name[i]} disk=${parent[i]:-} fs=${fstype[i]:-} id=${ptuuid[i]:-} fsid=${uuid[i]:-}
     up=${index[$disk]}
     [[ -n $id ]] || id=${ptuuid[up]:-}
     case $fs in
@@ -144,7 +192,8 @@ ks_find_boot() {
     esac
     # Kali on the stick, booted natively, runs from the stick's partitions: there kernel-updater
     # writes BOOT itself, and a second writer must stay away. A mount this system runs from, of
-    # the stick or of a device on it, tells; a data partition the desktop mounted does not.
+    # the stick or of a device on it, tells; a data partition the desktop mounted does not, nor
+    # an unlocked partition of the stick that is not mounted, as neither writes BOOT.
     for (( i = 0; i < row; i++ )); do
         ks_system_mount "${mnt[i]:-}" || continue
         up=${name[i]} hops=0
@@ -157,17 +206,49 @@ ks_find_boot() {
                 "another Linux PC. Nothing was changed."
         fi
     done
-    KS_DEV=$dev KS_DISK=$disk KS_ID=$id
+    KS_DEV=$dev KS_DISK=$disk KS_ID=$id KS_UUID=$fsid
 }
 
-# Print each mount of the device DEV as a line of its mount point, a tab and its options.
+# Print each mount of the device DEV as a line of its options, a tab and its mount point, which
+# comes last so that a tab in it stays.
 ks_mounts() {
-    local line target
+    local line target options
     while IFS= read -r line; do
-        [[ $line =~ TARGET=\"([^\"]*)\"\ OPTIONS=\"([^\"]*)\" ]] || continue
-        printf -v target '%b' "${BASH_REMATCH[1]}"
-        printf '%s\t%s\n' "$target" "${BASH_REMATCH[2]}"
+        target="" options=""
+        while [[ $line =~ ^\ *([A-Z-]+)=\"([^\"]*)\"(.*)$ ]]; do
+            line=${BASH_REMATCH[3]}
+            case ${BASH_REMATCH[1]} in
+                TARGET) printf -v target '%b' "${BASH_REMATCH[2]}" ;;
+                OPTIONS) options=${BASH_REMATCH[2]} ;;
+            esac
+        done
+        if [[ -n $target ]]; then
+            printf '%s\t%s\n' "$options" "$target"
+        fi
     done < <(findmnt -P -n -o TARGET,OPTIONS -S "$1" || true)
+}
+
+# Print the UUID of the file system on the device DEV, as lsblk reads it now; return 1 when
+# lsblk lists no DEV.
+ks_fs_uuid() {
+    local line
+    while IFS= read -r line; do
+        if [[ $line =~ ^NAME=\"([^\"]*)\"\ UUID=\"([^\"]*)\" && ${BASH_REMATCH[1]} == "$1" ]]; then
+            printf '%s\n' "${BASH_REMATCH[2]}"
+            return 0
+        fi
+    done < <(lsblk -P -p -o NAME,UUID 2> /dev/null || true)
+    return 1
+}
+
+# Return 0 while KS_DEV is still the BOOT that ks_find_boot found, mounted once, at KS_MNT, and
+# lsblk lists no other file system on it: a stick that took its name has one of its own.
+ks_ours() {
+    local -a mounts=()
+    local fsid
+    mapfile -t mounts < <(ks_mounts "$KS_DEV")
+    (( ${#mounts[@]} == 1 )) && [[ ${mounts[0]#*$'\t'} == "$KS_MNT" ]] || return 1
+    ! fsid=$(ks_fs_uuid "$KS_DEV") || [[ $fsid == "$KS_UUID" ]]
 }
 
 # Set KS_MNT to where BOOT is mounted, mounting it through udisks first when it is not, read-only
@@ -190,44 +271,33 @@ ks_mount() {
                 "was unplugged without being ejected, see docs/migration.md, step 2. Nothing" \
                 "was changed."
         fi
-        KS_MOUNTED=1
-        trap ks_unmount EXIT
         mapfile -t mounts < <(ks_mounts "$KS_DEV")
         (( ${#mounts[@]} == 1 )) || ks_stop "udisks mounted BOOT ($KS_DEV), but not once" \
             "where findmnt sees it. Nothing was changed."
+        KS_MOUNTED=1
     fi
-    target=${mounts[0]%%$'\t'*} options=${mounts[0]#*$'\t'}
+    options=${mounts[0]%%$'\t'*} target=${mounts[0]#*$'\t'}
+    KS_MNT=$target
     if [[ $mode == rw && ,$options, == *,ro,* ]]; then
         ks_stop "BOOT ($KS_DEV) is mounted read-only at $target: unmount it, then run this" \
             "again. Nothing was changed."
     fi
-    KS_MNT=$target
     if [[ ! -f $KS_MNT/multibootusb/grub/grub.cfg ]]; then
         ks_stop "BOOT ($KS_DEV) holds no multibootusb/grub/grub.cfg, so it is not the" \
             "MultiBootUSB stick. Nothing was changed."
     fi
 }
 
-# At exit, unmount BOOT when this script mounted it: after a write, only once the data is on the
-# stick. Says so when that fails, and then sets the exit status to 1.
-ks_unmount() {
-    local status=$?
-    (( KS_MOUNTED )) || return "$status"
-    KS_MOUNTED=0
-    ks_flush
-    if ! udisksctl unmount -b "$KS_DEV" > /dev/null; then
-        echo "BOOT ($KS_DEV) could not be unmounted, as udisksctl says above. Close what uses" \
-            "it, then eject it in the file manager before you unplug the stick." >&2
-        exit 1
-    fi
-    exit "$status"
+# Write what is cached for BOOT's file system to the stick, the renames of ks_put included,
+# whoever mounted it. Returns 1 when that fails, as on an I/O error or an unplug.
+ks_flush() {
+    [[ -z $KS_MNT ]] || sync -f -- "$KS_MNT/."
 }
 
-# Write what is cached for BOOT to the stick, the renames of ks_put included, whoever mounted it.
-ks_flush() {
-    if [[ -n $KS_MNT ]]; then
-        sync -f "$KS_MNT/." 2> /dev/null || sync
-    fi
+# Stop after a failed ks_flush: the stick may not hold what was written.
+ks_flush_failed() {
+    ks_stop "Writing to BOOT ($KS_DEV) failed at the end, so the stick may not hold the files." \
+        "Do not boot it: plug it in again and run this again."
 }
 
 # Say how to unplug the stick safely: power it off when this script unmounted BOOT, or else
@@ -243,41 +313,57 @@ ks_unplug_hint() {
 }
 
 # Print the SHA-256 of FILE, or stop when it cannot be read, so that two unreadable files never
-# pass for equal.
+# pass for equal. Reads it on stdin, so that no name is escaped in what sha256sum prints.
 ks_sha256() {
     local sum
-    sum=$(sha256sum -- "$1" 2> /dev/null) || ks_stop "Cannot read $1."
+    sum=$(sha256sum 2> /dev/null < "$1") || ks_stop "Cannot read $1."
     printf '%s\n' "${sum%% *}"
 }
 
+# Print the SHA-256 of FILE on the stick as the stick holds it: read with O_DIRECT, past the
+# page cache, where its file system allows that, and else as ks_sha256 does.
+ks_sha256_stick() {
+    local sum
+    if sum=$(dd if="$1" iflag=direct bs=1M status=none 2> /dev/null | sha256sum); then
+        printf '%s\n' "${sum%% *}"
+    else
+        ks_sha256 "$1"
+    fi
+}
+
 # Print the SHA-256 and relative path of every file under DIR, sorted, so that two folders hold
-# the same files when the lists are equal.
+# the same files when the lists are equal. Returns 1 when one cannot be listed or read.
 ks_tree_sums() {
     (cd -- "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum --)
 }
 
-# Write the file SOURCE to DEST on the stick: through DEST.ku-new, synced and renamed into place,
-# so that an unplug in the middle leaves DEST whole, old or new; then read DEST back. Returns 1,
-# leaving no DEST.ku-new behind where it can, when a step fails, and 2 when DEST, once in place,
-# differs from SOURCE.
+# Write the file SOURCE to DEST on the stick, when SOURCE still has the SHA-256 WANT that was
+# checked before the question: through DEST.ku-new, synced and renamed into place, so that an
+# unplug in the middle leaves DEST whole, old or new; then read DEST back from the stick
+# (ks_sha256_stick). Returns 3, writing nothing, when SOURCE changed; 1, leaving no
+# DEST.ku-new behind where it can, when a step fails; and 2 when DEST, once in place, differs.
 ks_put() {
-    local source=$1 dest=$2 want
-    want=$(ks_sha256 "$source") || return 1
+    local source=$1 dest=$2 want=$3
+    [[ $(ks_sha256 "$source") == "$want" ]] || return 3
     mkdir -p -- "${dest%/*}" || return 1
-    if ! cp -- "$source" "$dest.ku-new" || ! sync -- "$dest.ku-new" ||
-        ! mv -f -- "$dest.ku-new" "$dest"; then
-        rm -f -- "$dest.ku-new" || true
+    KS_TMP=$dest.ku-new
+    if ! cp -- "$source" "$KS_TMP" || ! sync -- "$KS_TMP" || ! mv -T -f -- "$KS_TMP" "$dest"; then
+        rm -f -- "$KS_TMP" || true
+        KS_TMP=""
         return 1
     fi
-    [[ $(ks_sha256 "$dest") == "$want" ]] || return 2
+    KS_TMP=""
+    [[ $(ks_sha256_stick "$dest") == "$want" ]] || return 2
 }
 
 # Stop after ks_put returned STATUS for the file NAME, with COPIED files written before it.
 ks_put_failed() {
-    if (( $1 == 2 )); then
-        ks_stop "$2 on the stick differs from the copy after it was written, after $3 other" \
-            "file(s): the stick may be failing. Do not boot it; run this again."
-    fi
+    case $1 in
+        2) ks_stop "$2 on the stick differs from the copy after it was written, after $3 other" \
+            "file(s). Do not boot the stick: run this again." ;;
+        3) ks_stop "$2 changed since it was checked before the question, so it was not written;" \
+            "$3 file(s) were written before it. Run this again." ;;
+    esac
     ks_stop "The copy failed at $2, after $3 file(s): run this again. Each file on the stick is" \
         "whole, the old or the new one."
 }
@@ -290,16 +376,15 @@ ks_confirm() {
     [[ $answer == yes ]] || ks_stop "Not copied. Nothing was changed."
 }
 
-# Stop unless BOOT is still the one ks_find_boot found and where ks_mount found it: the question
-# before a write may wait long, and the stick may be another one by then.
+# Stop unless BOOT is still the one ks_find_boot found, with the same file system, and where
+# ks_mount found it: the question before a write may wait long, and the stick may be another
+# one by then, also one of the same device name and without a partition table's UUID.
 ks_same_boot() {
-    local dev=$KS_DEV disk=$KS_DISK id=$KS_ID where=$KS_MNT
-    local -a mounts=()
+    local dev=$KS_DEV disk=$KS_DISK id=$KS_ID fsid=$KS_UUID
     ks_find_boot
-    mapfile -t mounts < <(ks_mounts "$KS_DEV")
-    if [[ $KS_DEV != "$dev" || $KS_DISK != "$disk" || $KS_ID != "$id" ]] ||
-        (( ${#mounts[@]} != 1 )) || [[ ${mounts[0]%%$'\t'*} != "$where" ]]; then
-        KS_DEV=$dev KS_DISK=$disk KS_ID=$id
+    if [[ $KS_DEV != "$dev" || $KS_DISK != "$disk" || $KS_ID != "$id" ||
+        $KS_UUID != "$fsid" ]] || ! ks_ours; then
+        KS_DEV=$dev KS_DISK=$disk KS_ID=$id KS_UUID=$fsid
         ks_stop "BOOT is not the one it was before the question. Nothing was changed."
     fi
 }

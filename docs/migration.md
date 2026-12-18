@@ -93,6 +93,12 @@ Each script refuses with a plain sentence, and changes nothing, when BOOT:
 They also refuse while a VM runs on the PC, VirtualBox, VMware or QEMU, since it may run Kali from
 the stick. Shut it down first.
 
+They write each file under a temporary name, then rename it: an unplug leaves each file whole,
+old or new. A file is written only while it still has the sum it had before
+the question. After the write, the scripts read it back from the stick, past the PC's cache where
+the file system allows that. When writing to the stick fails at the end, they say so: then do not
+boot the stick.
+
 The scripts:
 
 - `stick-copy-menu.sh`: step 1. It mounts BOOT read-only and copies `multibootusb/grub` to a
@@ -102,9 +108,9 @@ The scripts:
 - `stick-copy-export.sh DIR`: copies an export onto the stick, as
   [Copying an export to the stick](#copying-an-export-to-the-stick) shows.
 - `stick-restore-menu.sh`: puts back the newest copy that `stick-copy-menu.sh` made of this
-  stick, once you type `yes`. It writes only the files that differ, and reads each back. A copy
-  of another stick is never put back. Its last line is `The stick's grub.cfg is the saved one
-  again.`
+  stick, once you type `yes`. It writes only the files that differ, and at the end checks every
+  file of the copy on the stick. A copy of another stick is never put back. Its last line is
+  `The stick's grub.cfg is the saved one again.`
 
 ## 2. Leave the stick clean
 

@@ -8,8 +8,8 @@ says which checks to run before a pull request.
 
 The tests point the tool at files and tools of their own through these variables. The tool takes
 them from the environment only with `KU_TEST=1`, which the tests set. So a stray `KU_ROOT` never
-reaches the hooks. `KU_TEST=1` also lets the scripts in `tools/linux` run as root, which
-`tests/fat/linux.bats` needs.
+reaches the hooks. The scripts in `tools/linux` have no seam: they refuse root, so
+`tests/fat/linux.bats` puts a stub `id` first on `PATH`.
 
 | Variable | Stands in for |
 |---|---|
@@ -97,7 +97,9 @@ those of one suite. The suites in `tests/` run with stub tools and need no root:
     - each refusal that changes nothing, as migration.md lists them, and the refusal of root;
     - each mounts only a BOOT that is not mounted, and unmounts only what it mounted;
     - the copy of the menu, the export and the restored menu, each of the right stick and only
-      after a `yes`.
+      after a `yes`;
+    - a file that changed after the question, one that reads back different, a failed flush,
+      Ctrl-C during a copy, and a stick swapped in under the same name.
 
 ## Suites that change the system
 

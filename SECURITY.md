@@ -50,6 +50,10 @@ output or logs with disk identifiers into issues or pull requests;
 [CONTRIBUTING.md, Test data](https://github.com/Ochsyp/kernel-updater/blob/main/CONTRIBUTING.md#test-data)
 keeps them out of commits.
 
+The scripts in `tools/linux` are the exception for device names: they name the stick's
+partitions, such as `/dev/sdb1`, so that you can tell which one they act on. They print no
+identifier of the stick.
+
 <!-- standard:begin automated-checks -->
 ## Automated checks
 

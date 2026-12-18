@@ -7,7 +7,7 @@
 # mounts with mount and umount, as udisks does: the copy of the menu matches the stick and leaves
 # it as it was; the export and the restored menu land whole, leave no temporary file, and leave
 # the volume clean, as fsck.vfat and its flags byte say; and a stick with partition 2 in use is
-# refused. KU_TEST=1 lets the scripts run as root.
+# refused. A stub id says the user is not root, so that the scripts run.
 # -------------------------------------------------------
 
 # shellcheck disable=SC2030,SC2031 # each test runs in a subshell of its own, so do its exports
@@ -38,6 +38,11 @@ $REAL_LSBLK "\$@" | sed '/^NAME="${STICK_LOOP//\//\\/}" /{s/TYPE="loop"/TYPE="di
 EOF
     # No VM runs, whatever runs the job.
     mkstub pgrep <<< 'exit 1'
+    # The scripts refuse root; udisks would mount as the user.
+    mkstub id << 'EOF'
+[[ $* == -u ]] && { echo 1000; exit 0; }
+exec /usr/bin/id "$@"
+EOF
     # udisksctl mount and unmount, with mount and umount under MEDIA.
     mkstub udisksctl << 'EOF'
 case $1 in
@@ -57,12 +62,12 @@ teardown() {
     unmount_under "$BATS_TEST_TMPDIR"
 }
 
-# Run tools/linux/NAME.sh as root with KU_TEST=1, the stubs first on PATH and yes on stdin; the
-# other arguments follow the script's name.
+# Run tools/linux/NAME.sh as root, the stubs first on PATH, the id stub among them, and yes on
+# stdin; the other arguments follow the script's name.
 run_tool() {
     local name=$1
     shift
-    run env PATH="$STUB_BIN:$PATH" KU_TEST=1 bash "$REPO_DIR/tools/linux/$name.sh" "$@" <<< yes
+    run env PATH="$STUB_BIN:$PATH" bash "$REPO_DIR/tools/linux/$name.sh" "$@" <<< yes
     # What the script said, and the stick as it saw it, in the TAP output of a failure.
     local line
     for line in "${lines[@]}"; do

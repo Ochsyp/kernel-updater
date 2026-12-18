@@ -66,10 +66,10 @@ for name in "${names[@]}"; do
     if [[ -f $to/$name && $(ks_sha256 "$to/$name") == "${sum[$name]}" ]]; then
         continue
     fi
-    ks_put "$dir/$name" "$to/$name" || ks_put_failed $? "$name" "$copied"
+    ks_put "$dir/$name" "$to/$name" "${sum[$name]}" || ks_put_failed $? "$name" "$copied"
     copied=$((copied + 1))
 done
-ks_flush
+ks_flush || ks_flush_failed
 echo "Copied $copied changed file(s); the others were on the stick already."
 ks_unplug_hint
 echo "The stick holds the export. Next, in Kali: sudo /usr/local/bin/kernel-updater check," \
