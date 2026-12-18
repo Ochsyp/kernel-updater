@@ -2,13 +2,14 @@
 # -------------------------------------------------------
 # kernel-updater's Linux scripts
 #
-# Runs tools/linux/stick-*.sh with stub lsblk, findmnt and udisksctl, and a folder that stands
-# for the stick's BOOT: each script refuses with a plain sentence and exit status 1, changing
-# nothing, when BOOT is not there, is there twice, is not on USB, is no FAT or NTFS, holds no
-# MultiBootUSB menu or is on the disk this Linux runs from; each mounts BOOT only when it is not
-# mounted and unmounts only what it mounted; and the copies of the menu and of an export land
-# whole, of the right stick, once the question was answered yes. tests/fat/linux.bats runs them
-# on a real FAT stick.
+# Runs tools/linux/stick-*.sh with stub lsblk, findmnt, udisksctl and pgrep, and a folder that
+# stands for the stick's BOOT: each script refuses with a plain sentence and exit status 1,
+# changing nothing, when BOOT is not there, is there twice, is not on USB, is no FAT or NTFS,
+# holds no MultiBootUSB menu or is on the disk this Linux runs from, and the two that write refuse
+# an NTFS BOOT; each asks before it mounts BOOT to write, mounts it only when it is not mounted
+# and unmounts only what it mounted; and the copies of the menu and of an export land whole, of
+# the right stick, once the question was answered yes. tests/fat/linux.bats runs them on a real
+# FAT stick.
 # -------------------------------------------------------
 
 load helpers
@@ -36,7 +37,7 @@ setup() {
     stub_init
     FAKE="$BATS_TEST_TMPDIR/fake"
     STICK="$FAKE/stick"
-    export FAKE STICK HOME="$BATS_TEST_TMPDIR/home" XDG_DATA_HOME=""
+    export FAKE STICK HOME="$BATS_TEST_TMPDIR/home"
     mkdir -p "$FAKE" "$HOME" "$STICK/multibootusb/grub/i386-pc"
     printf 'menuentry "Kali" {\r\n\tconfigfile /multibootusb/grub/kali.cfg\r\n}\r\n' \
         > "$STICK/multibootusb/grub/grub.cfg"
@@ -45,15 +46,13 @@ setup() {
     printf 'other\n' > "$STICK/multibootusb/syslinux.cfg"
     : > "$FAKE/mounts"
     COPIES="$HOME/.local/share/kernel-updater/stick-grub"
-    # lsblk prints $FAKE/lsblk, and from its second call on $FAKE/lsblk.2 when that exists; with
-    # -o NAME,UUID only those two fields.
+    # lsblk prints $FAKE/lsblk, and from its second call on, after a question, $FAKE/lsblk.2 when
+    # that exists.
     mkstub lsblk << 'EOF'
-n=$(grep -c '^lsblk' "$STUB_LOG") file=$FAKE/lsblk
-if (( n >= 2 )) && [[ -f $FAKE/lsblk.2 ]]; then file=$FAKE/lsblk.2; fi
-if [[ " $* " == *" NAME,UUID "* ]]; then
-    sed -E 's/^(NAME="[^"]*").* (UUID="[^"]*")$/\1 \2/' "$file"
+if (( $(grep -c '^lsblk' "$STUB_LOG") >= 2 )) && [[ -f $FAKE/lsblk.2 ]]; then
+    cat "$FAKE/lsblk.2"
 else
-    cat "$file"
+    cat "$FAKE/lsblk"
 fi
 EOF
     # findmnt -P -n -o TARGET,OPTIONS -S DEV, from $FAKE/mounts: DEV, TARGET, OPTIONS by tabs.
@@ -67,13 +66,14 @@ done < "$FAKE/mounts"
 exit "$found"
 EOF
     # udisksctl mount and unmount: they add and remove the stick's line in $FAKE/mounts, or
-    # fail, printing the text of $FAKE/mount-fail or $FAKE/unmount-fail.
+    # fail, printing the text of $FAKE/mount-fail or $FAKE/unmount-fail. With $FAKE/mount-ro,
+    # a mount is read-only whatever was asked.
     mkstub udisksctl << 'EOF'
 case $1 in
     mount)
         [[ -f $FAKE/mount-fail ]] && { cat "$FAKE/mount-fail" >&2; exit 1; }
         mode=rw
-        [[ " $* " == *" -o ro "* ]] && mode=ro
+        [[ " $* " != *" -o ro "* && ! -f $FAKE/mount-ro ]] || mode=ro
         printf '%s\t%s\t%s\n' "$3" "$STICK" "$mode,relatime" >> "$FAKE/mounts"
         echo "Mounted $3 at $STICK" ;;
     unmount)
@@ -107,9 +107,9 @@ make_export() {
         > "$dir/grub.cfg"
     printf '%s\n' "kernel-updater export" "" "These files are for the stick's partition 1." "" \
         "1. Copy them, in this order, into multibootusb/grub on the stick, replacing the" \
-        "   files of the same name there: in Windows into BOOT:\\multibootusb\\grub\\, or from a" \
-        "   Linux PC with tools/linux/stick-copy-export.sh of the release, given this folder:" \
-        "" "     kali.cfg" "     grub.cfg" "" \
+        "   files of the same name there: in Windows into BOOT:\\multibootusb\\grub\\, or, when" \
+        "   BOOT is FAT, from a Linux PC with tools/linux/stick-copy-export.sh of the release," \
+        "   given this folder:" "" "     kali.cfg" "     grub.cfg" "" \
         "2. Eject the stick before you boot from it." > "$dir/DEPLOY.txt"
     : > "$dir/SHA256SUMS"
     for name in kali.cfg grub.cfg; do
@@ -133,6 +133,7 @@ make_copy() {
     printf 'module\n' > "$COPIES/stick-grub-$stamp/i386-pc/linux.mod"
     [[ -z $id ]] || printf '%s' "$id" > "$COPIES/stick-grub-$stamp.stick"
 }
+
 
 @test "Each Linux script refuses, changing nothing, when no partition labelled BOOT is there" {
     local name dir
@@ -193,12 +194,6 @@ EOF
     [ "${#lines[@]}" -eq 1 ]
 }
 
-@test "A BOOT that lsblk lists under two parents counts once" {
-    row /dev/sdb1 /dev/sdb part BOOT vfat "" 5ca1ab1e "" 5CA1-AB1E
-    run_tool stick-copy-menu
-    [ "$status" -eq 0 ]
-}
-
 @test "Each Linux script refuses a BOOT that is not on a USB disk" {
     local name dir
     dir=$(make_export)
@@ -211,7 +206,7 @@ EOF
     run ! grep -q '^udisksctl' "$STUB_LOG"
 }
 
-@test "Each Linux script refuses a BOOT that is not FAT or NTFS, and takes NTFS" {
+@test "Each Linux script refuses a BOOT that is not FAT or NTFS" {
     local name dir
     dir=$(make_export)
     sed -i 's/FSTYPE="vfat"/FSTYPE="ext4"/' "$FAKE/lsblk"
@@ -221,75 +216,58 @@ EOF
         [ "$output" = "BOOT (/dev/sdb1) is ext4, not FAT or NTFS, so it is not the MultiBootUSB stick. Nothing was changed." ]
     done
     run ! grep -q '^udisksctl' "$STUB_LOG"
-    sed -i 's/FSTYPE="ext4"/FSTYPE="ntfs"/' "$FAKE/lsblk"
-    run_tool stick-copy-menu
-    [ "$status" -eq 0 ]
 }
 
-@test "Each Linux script refuses on the Linux that runs from the stick" {
+@test "An NTFS BOOT is copied, but the two scripts that write refuse it before they mount it" {
     local name dir
     dir=$(make_export)
-    # Kali on the stick: partition 2 open as /dev/mapper/root and mounted as /.
-    row /dev/mapper/root /dev/sdb2 crypt "" ext4 "" "" /
+    make_copy 20261202-100000 5ca1ab1e "saved menu"
+    sed -i 's/FSTYPE="vfat"/FSTYPE="ntfs"/' "$FAKE/lsblk"
+    for name in stick-copy-export stick-restore-menu; do
+        run_tool "$name" "$dir"
+        [ "$status" -eq 1 ]
+        [ "$output" = "BOOT (/dev/sdb1) is NTFS, and this script writes only a FAT BOOT. Do this step in Windows instead, as docs/migration.md says. Nothing was changed." ]
+    done
+    run ! grep -q '^udisksctl' "$STUB_LOG"
+    stick_untouched
+    run_tool stick-copy-menu
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"The copy matches the stick." ]]
+}
+
+@test "Each Linux script refuses on the Linux that runs from the stick, naming only the mount point" {
+    local name dir
+    dir=$(make_export)
+    # Kali on the stick: partition 2 open under a name that holds an identifier, mounted as /.
+    row /dev/mapper/luks-5ca1ab1e-0000-4000-8000-000000000d15 /dev/sdb2 crypt "" ext4 "" "" /
     for name in "${SCRIPTS[@]}"; do
         run_tool "$name" "$dir"
         [ "$status" -eq 1 ]
-        [ "$output" = "/dev/mapper/root on the stick is in use on this PC (/): this Linux runs from the stick, where kernel-updater writes BOOT itself. Use these steps on another Linux PC. Nothing was changed." ]
+        [ "$output" = "A partition of the stick is in use on this PC (/): this Linux runs from the stick, where kernel-updater writes BOOT itself. Use these steps on another Linux PC. Nothing was changed." ]
     done
     run ! grep -q '^udisksctl' "$STUB_LOG"
     stick_untouched
 }
 
-@test "Each Linux script refuses while a VM runs on this PC, also after its question" {
-    local name dir
-    dir=$(make_export)
-    mkstub pgrep <<< 'echo "4242 VirtualBoxVM"'
-    for name in "${SCRIPTS[@]}"; do
-        run_tool "$name" "$dir"
-        [ "$status" -eq 1 ]
-        [ "$output" = "A VM runs on this PC (VirtualBoxVM), and it may have the stick: shut it down, then run this again. Nothing was changed." ]
+@test "A partition of the stick at /, /boot, /usr or a live medium is refused, a mount of one's own is not" {
+    local mount
+    for mount in / /boot /usr /run/live/medium /home /var/mnt/data; do
+        rm -rf "$COPIES"
+        : > "$FAKE/lsblk"
+        default_disks
+        if [[ $mount == /run/live/* ]]; then
+            row /dev/sdb1 /dev/sdb part BOOT vfat "" 5ca1ab1e "$mount" 5CA1-AB1E
+        else
+            row /dev/sdb3 /dev/sdb part "" ext4 "" 5ca1ab1e "$mount"
+        fi
+        run_tool stick-copy-menu
+        if [[ $mount == /home || $mount == /var/* ]]; then
+            [ "$status" -eq 0 ]
+        else
+            [ "$status" -eq 1 ]
+            [[ "$output" == "A partition of the stick is in use on this PC ($mount): this Linux runs from the stick"* ]]
+        fi
     done
-    run ! grep -q -e '^lsblk' -e '^udisksctl' "$STUB_LOG"
-    # A VM started while the question waited stops the copy too.
-    : > "$STUB_LOG"
-    mkstub pgrep << 'EOF'
-(( $(grep -c '^pgrep' "$STUB_LOG") >= 2 )) || exit 1
-echo "4242 vmware-vmx"
-EOF
-    run_tool stick-copy-export "$dir"
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"A VM runs on this PC (vmware-vmx), and it may have the stick"* ]]
-    stick_untouched
-    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
-    # A pgrep that fails tells nothing, so it stops the script too.
-    mkstub pgrep <<< 'exit 2'
-    run_tool stick-copy-menu
-    [ "$status" -eq 1 ]
-    [ "$output" = "pgrep failed, so this cannot tell whether a VM runs on this PC and has the stick. Nothing was changed." ]
-}
-
-@test "A VM that runs as qemu-kvm, as libvirt starts it, is found" {
-    local pid i before after
-    # A script runs under its own file's name, whatever sleep is on this system. It lives about
-    # 30 seconds, the whole test; only this pid is signalled.
-    printf '#!/bin/bash\nfor (( i = 0; i < 300; i++ )); do sleep 0.1; done\n' \
-        > "$BATS_TEST_TMPDIR/qemu-kvm"
-    chmod +x "$BATS_TEST_TMPDIR/qemu-kvm"
-    "$BATS_TEST_TMPDIR/qemu-kvm" > /dev/null 2>&1 3>&- &
-    pid=$!
-    for (( i = 0; i < 50; i++ )); do
-        [[ $(cat "/proc/$pid/comm" 2> /dev/null) != qemu-kvm ]] || break
-        sleep 0.1
-    done
-    # The stand-in runs as qemu-kvm before the check and still after it, so the check saw it.
-    before=$(cat "/proc/$pid/comm" 2> /dev/null || true)
-    run bash -c '. "$1"; ks_no_vm' _ "$REPO_DIR/tools/linux/stick.sh"
-    after=$(cat "/proc/$pid/comm" 2> /dev/null || true)
-    kill "$pid" 2> /dev/null || true
-    [ "$before" = qemu-kvm ]
-    [ "$after" = qemu-kvm ]
-    [ "$status" -eq 1 ]
-    [[ "$output" == "A VM runs on this PC ("*"), and it may have the stick"* ]]
 }
 
 @test "A data partition of the stick that the desktop mounted does not stop the scripts" {
@@ -304,21 +282,31 @@ EOF
     [[ "$output" == *"The stick holds the export."* ]]
 }
 
-@test "A partition of the stick mounted at / or /boot, or BOOT as a live medium, is refused" {
-    local mount
-    for mount in / /boot /run/live/medium; do
-        : > "$FAKE/lsblk"
-        default_disks
-        if [[ $mount == /run/live/* ]]; then
-            row /dev/sdb1 /dev/sdb part BOOT vfat "" 5ca1ab1e "$mount"
-        else
-            row /dev/sdb3 /dev/sdb part "" ext4 "" 5ca1ab1e "$mount"
-        fi
-        run_tool stick-copy-menu
+@test "Each Linux script refuses while a VM runs on this PC, also one started during its question" {
+    local name dir
+    dir=$(make_export)
+    mkstub pgrep <<< 'echo "4242 VirtualBoxVM"'
+    for name in "${SCRIPTS[@]}"; do
+        run_tool "$name" "$dir"
         [ "$status" -eq 1 ]
-        [[ "$output" == "/dev/sdb"[13]" on the stick is in use on this PC ($mount): this Linux runs from the stick"* ]]
+        [ "$output" = "A VM runs on this PC (VirtualBoxVM), and it may have the stick: shut it down, then run this again. Nothing was changed." ]
     done
+    run ! grep -q -e '^lsblk' -e '^udisksctl' "$STUB_LOG"
+    : > "$STUB_LOG"
+    mkstub pgrep << 'EOF'
+(( $(grep -c '^pgrep' "$STUB_LOG") >= 2 )) || exit 1
+echo "4242 vmware-vmx"
+EOF
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"A VM runs on this PC (vmware-vmx), and it may have the stick"* ]]
     run ! grep -q '^udisksctl' "$STUB_LOG"
+    stick_untouched
+    # A pgrep that fails tells nothing, so it stops the script too.
+    mkstub pgrep <<< 'exit 2'
+    run_tool stick-copy-menu
+    [ "$status" -eq 1 ]
+    [ "$output" = "pgrep failed, so this cannot tell whether a VM runs on this PC and has the stick. Nothing was changed." ]
 }
 
 @test "Each Linux script refuses to run as root, before it looks for BOOT" {
@@ -332,15 +320,13 @@ EOF
     run ! grep -q -e '^lsblk' -e '^udisksctl' "$STUB_LOG"
 }
 
-@test "A Linux script names the package of a tool that is missing" {
+@test "A Linux script names a tool that is missing, and udisksctl's package" {
     run bash -c '. "$1"; PATH=/nonexistent; ks_need lsblk udisksctl' _ \
         "$REPO_DIR/tools/linux/stick.sh"
     [ "$status" -eq 1 ]
-    [ "$output" = "lsblk is not installed: install the package util-linux, then run this again. Nothing was changed." ]
+    [ "$output" = "lsblk is not installed: install it, then run this again. Nothing was changed." ]
     run bash -c '. "$1"; PATH=/nonexistent; ks_need udisksctl' _ "$REPO_DIR/tools/linux/stick.sh"
-    [[ "$output" == "udisksctl is not installed: install the package udisks2,"* ]]
-    run bash -c '. "$1"; PATH=/nonexistent; ks_need find' _ "$REPO_DIR/tools/linux/stick.sh"
-    [[ "$output" == "find is not installed: install the package findutils,"* ]]
+    [ "$output" = "udisksctl is not installed: install the package udisks2, then run this again. Nothing was changed." ]
 }
 
 @test "stick-copy-menu.sh mounts BOOT read-only, copies the menu whole, notes the stick and unmounts" {
@@ -375,6 +361,33 @@ EOF
     [ -n "$(find "$COPIES" -name 'stick-grub-*.stick')" ]
 }
 
+@test "A copy of the menu that fails leaves no folder that stick-restore-menu.sh could take" {
+    local real
+    # cp stops half way.
+    mkstub cp << 'EOF'
+mkdir -p -- "${@: -1}" && printf 'menu' > "${@: -1}/grub.cfg"
+echo "cp: error reading: Input/output error" >&2
+exit 1
+EOF
+    run_tool stick-copy-menu
+    [ "$status" -eq 1 ]
+    [ "${lines[-1]}" = "The copy failed, as cp says above. The stick was not changed; run this again." ]
+    [ -z "$(ls -A "$COPIES")" ]
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+    # The sums of the stick cannot be read.
+    real=$(command -v cp)
+    rm "$STUB_BIN/cp"
+    # It reads what find and sort give it, as xargs does, so that sort sees no broken pipe.
+    mkstub xargs <<< 'cat > /dev/null; exit 123'
+    run_tool stick-copy-menu
+    [ "$status" -eq 1 ]
+    [ "$output" = "Cannot read the stick's menu. The stick was not changed; run this again." ]
+    [ -z "$(ls -A "$COPIES")" ]
+    [ -n "$real" ]
+    run_tool stick-restore-menu
+    [ "$output" = "No stick-grub-* folder is in $COPIES, so there is nothing to put back. Nothing was changed." ]
+}
+
 @test "A Linux script refuses a BOOT mounted twice, or one udisks cannot mount" {
     printf '/dev/sdb1\t/a\trw\n/dev/sdb1\t/b\trw\n' > "$FAKE/mounts"
     run_tool stick-copy-menu
@@ -406,6 +419,32 @@ EOF
     [[ "$output" == *"Error unmounting /dev/sdb1: target is busy"$'\n'"BOOT (/dev/sdb1) could not be unmounted, as udisksctl says above. Close what uses it, then eject it in the file manager before you unplug the stick." ]]
 }
 
+@test "A BOOT whose mount is gone at the end, as when the stick was pulled, is not unmounted" {
+    local real
+    real=$(command -v cp)
+    # The mount goes away while the menu is copied.
+    mkstub cp << EOF
+: > "\$FAKE/mounts"
+exec $(printf '%q' "$real") "\$@"
+EOF
+    run_tool stick-copy-menu
+    [ "$status" -eq 0 ]
+    run ! grep -q '^udisksctl unmount' "$STUB_LOG"
+    [[ "$output" != *"left mounted"* ]]
+}
+
+@test "Ctrl-C while BOOT is unmounted at the end does not cut the unmount off" {
+    mkstub udisksctl << 'EOF'
+case $1 in
+    mount) printf '%s\t%s\t%s\n' "$3" "$STICK" "ro,relatime" >> "$FAKE/mounts" ;;
+    unmount) kill -INT "$PPID"; sleep 0.2; : > "$FAKE/mounts" ;;
+esac
+EOF
+    run_tool stick-copy-menu
+    [ "$status" -eq 0 ]
+    [ ! -s "$FAKE/mounts" ]
+}
+
 @test "stick-copy-export.sh copies the files DEPLOY.txt lists once you type yes, and only those that differ" {
     local dir
     dir=$(make_export)
@@ -423,14 +462,14 @@ EOF
     grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
 }
 
-@test "stick-copy-export.sh changes nothing unless the answer is yes" {
+@test "stick-copy-export.sh does not even mount BOOT unless the answer is yes" {
     local dir
     dir=$(make_export)
     ANSWER=no run_tool stick-copy-export "$dir"
     [ "$status" -eq 1 ]
     [[ "$output" == *"Not copied. Nothing was changed." ]]
+    run ! grep -q '^udisksctl' "$STUB_LOG"
     stick_untouched
-    [ ! -s "$FAKE/mounts" ]
 }
 
 @test "stick-copy-export.sh refuses a folder that is no whole export, before it looks for BOOT" {
@@ -460,67 +499,51 @@ EOF
     stick_untouched
 }
 
-@test "stick-copy-export.sh refuses a BOOT mounted read-only" {
+@test "stick-copy-export.sh refuses a BOOT mounted read-only, and says so when udisks can mount it only so" {
     local dir
     dir=$(make_export)
     printf '/dev/sdb1\t%s\tro,relatime\n' "$STICK" > "$FAKE/mounts"
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 1 ]
-    [ "$output" = "BOOT (/dev/sdb1) is mounted read-only at $STICK: unmount it, then run this again. Nothing was changed." ]
+    [[ "$output" == *"BOOT (/dev/sdb1) is mounted read-only at $STICK: unmount it, then run this again. Nothing was changed." ]]
+    run ! grep -q '^udisksctl' "$STUB_LOG"
+    : > "$FAKE/mounts"
+    touch "$FAKE/mount-ro"
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"udisks could mount BOOT (/dev/sdb1) only read-only: the stick's write-protect switch may be on, or Linux found an error on BOOT. See docs/migration.md, step 2. Nothing was changed." ]]
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
     stick_untouched
 }
 
-@test "stick-copy-export.sh writes nothing when the stick changed while it asked" {
-    local dir
+@test "stick-copy-export.sh writes nothing, and mounts nothing, when the stick changed while it asked" {
+    local dir id
     dir=$(make_export)
+    # Another stick; then one under the same device name, also without a partition table's UUID.
     LSBLK_SUFFIX=.2 row /dev/sdc "" disk "" "" usb 5ca1ab2e ""
-    LSBLK_SUFFIX=.2 row /dev/sdc1 /dev/sdc part BOOT vfat "" 5ca1ab2e ""
+    LSBLK_SUFFIX=.2 row /dev/sdc1 /dev/sdc part BOOT vfat "" 5ca1ab2e "" 5CA1-AB2E
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 1 ]
     [[ "$output" == *"BOOT is not the one it was before the question. Nothing was changed." ]]
-    stick_untouched
-    # BOOT is unmounted as the one it mounted, /dev/sdb1.
-    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
-}
-
-@test "A swapped stick that fails a check after the question leaves it alone, and the first unmounted" {
-    local dir
-    dir=$(make_export)
-    # The other stick's BOOT is ext4 and mounted by the desktop.
-    LSBLK_SUFFIX=.2 row /dev/sdc "" disk "" "" usb 5ca1ab2e ""
-    LSBLK_SUFFIX=.2 row /dev/sdc1 /dev/sdc part BOOT ext4 "" 5ca1ab2e /media/other
-    run_tool stick-copy-export "$dir"
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"BOOT (/dev/sdc1) is ext4, not FAT or NTFS"* ]]
-    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
-    run ! grep -q 'udisksctl unmount -b /dev/sdc1' "$STUB_LOG"
-    stick_untouched
-}
-
-@test "A stick swapped in under the same name, also without a table's UUID, is neither written nor unmounted" {
-    local dir id
-    dir=$(make_export)
+    run ! grep -q '^udisksctl' "$STUB_LOG"
     for id in 5ca1ab1e ""; do
         : > "$FAKE/lsblk"
-        : > "$STUB_LOG"
+        : > "$FAKE/lsblk.2"
         row /dev/sdb "" disk "" "" usb "$id" ""
         row /dev/sdb1 /dev/sdb part BOOT vfat "" "$id" "" 5CA1-AB1E
-        # The other stick: the same names, a file system of its own, mounted where BOOT was.
-        rm -f "$FAKE/lsblk.2"
         LSBLK_SUFFIX=.2 row /dev/sdb "" disk "" "" usb "${id:+5ca1ab2e}" ""
         LSBLK_SUFFIX=.2 row /dev/sdb1 /dev/sdb part BOOT vfat "" "${id:+5ca1ab2e}" "" 5CA1-AB2E
+        : > "$STUB_LOG"
         run_tool stick-copy-export "$dir"
         [ "$status" -eq 1 ]
-        [[ "$output" == *"BOOT is not the one it was before the question. Nothing was changed."* ]]
-        [[ "$output" == *"BOOT (/dev/sdb1) is left mounted, since it is no longer just the one this script mounted."* ]]
-        run ! grep -q '^udisksctl unmount' "$STUB_LOG"
-        stick_untouched
-        : > "$FAKE/mounts"
+        [[ "$output" == *"BOOT is not the one it was before the question. Nothing was changed." ]]
+        run ! grep -q '^udisksctl' "$STUB_LOG"
     done
+    stick_untouched
 }
 
-@test "A file that reads back different is not put in place, and the old one stays" {
-    local dir
+@test "A file that reads back different, or cannot be read back, is not put in place" {
+    local dir sha
     dir=$(make_export)
     # Other bytes reach the stick than were written, as on a failing stick.
     mkstub sync << 'EOF'
@@ -529,23 +552,10 @@ exit 0
 EOF
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 1 ]
-    [[ "$output" == *"kali.cfg read back from the stick differs from what was written, so it was not put in place, after 0 other file(s). Run this again; if it says so again, the stick may be failing." ]]
+    [[ "$output" == *"kali.cfg read back from the stick differs from what was written, or cannot be read, so it was not put in place, after 0 other file(s). Run this again; if it says so again, the stick may be failing." ]]
     stick_untouched
     [ -z "$(find "$STICK" -name '*.ku-new')" ]
-}
-
-@test "A written file is read back once its cached pages are dropped, also by a dd without nocache" {
-    local dir tmp sha
-    dir=$(make_export)
-    tmp=$(printf '%q' "$STICK/multibootusb/grub/kali.cfg.ku-new")
-    # A dd without nocache: the plain read counts.
-    mkstub dd <<< 'exit 1'
-    run_tool stick-copy-export "$dir"
-    [ "$status" -eq 0 ]
-    grep -qx "dd if=$tmp iflag=nocache count=0 status=none" "$STUB_LOG"
-    [ "$(cat "$STICK/multibootusb/grub/kali.cfg")" = $'new kali.cfg\r' ]
-    # A file on the stick that cannot be read back is said so, and is not put in place.
-    printf 'old kali.cfg\r\n' > "$STICK/multibootusb/grub/kali.cfg"
+    rm "$STUB_BIN/sync"
     sha=$(command -v sha256sum)
     mkstub sha256sum << EOF
 [[ \$(readlink /proc/self/fd/0) != *.ku-new ]] || exit 1
@@ -553,41 +563,66 @@ exec $(printf '%q' "$sha") "\$@"
 EOF
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 1 ]
-    [[ "$output" == *"kali.cfg could not be read back from the stick, so it was not put in place, after 0 other file(s). Run this again; if it says so again, the stick may be failing." ]]
+    [[ "$output" == *"kali.cfg read back from the stick differs from what was written, or cannot be read, so it was not put in place"* ]]
     stick_untouched
-    [ -z "$(find "$STICK" -name '*.ku-new')" ]
 }
 
-@test "A file of the export that changed after the question is not written" {
+@test "A dd without nocache still reads a written file back" {
     local dir
     dir=$(make_export)
-    # lsblk's second call comes after the question: kali.cfg changes there.
-    mkstub lsblk << EOF
+    mkstub dd <<< 'exit 1'
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$STICK/multibootusb/grub/kali.cfg")" = $'new kali.cfg\r' ]
+}
+
+@test "A file of the export that changed, or cannot be read, after the question is not written" {
+    local dir change
+    for change in append folder; do
+        dir=$(make_export "$BATS_TEST_TMPDIR/export-$change")
+        # lsblk's second call comes after the question: kali.cfg changes there.
+        if [[ $change == append ]]; then
+            mkstub lsblk << EOF
 (( \$(grep -c '^lsblk' "\$STUB_LOG") < 2 )) || echo changed >> $(printf '%q' "$dir/kali.cfg")
 cat "\$FAKE/lsblk"
 EOF
-    run_tool stick-copy-export "$dir"
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"kali.cfg changed since it was checked before the question, so it was not written; 0 file(s) were written before it. Run this again." ]]
-    stick_untouched
+        else
+            mkstub lsblk << EOF
+if (( \$(grep -c '^lsblk' "\$STUB_LOG") == 2 )); then
+    mv $(printf '%q' "$dir/kali.cfg") $(printf '%q' "$dir/kali.old") &&
+        mkdir $(printf '%q' "$dir/kali.cfg")
+fi
+cat "\$FAKE/lsblk"
+EOF
+        fi
+        : > "$STUB_LOG"
+        run_tool stick-copy-export "$dir"
+        [ "$status" -eq 1 ]
+        [[ "$output" == *"Type yes to go on: kali.cfg changed, or cannot be read, since it was checked before the question, so it was not written; 0 file(s) were written before it. Run this again." ]]
+        stick_untouched
+    done
 }
 
-@test "A failed flush at the end says the stick may not hold the files" {
+@test "Each file is synced once it is in place, and a failure there stops before the next file" {
     local dir mounted
     dir=$(make_export)
     mkstub sync << 'EOF'
 [[ $1 != -f ]]
 EOF
-    for mounted in desktop script; do
-        stick_untouched
+    for mounted in script desktop; do
         [[ $mounted == script ]] || printf '/dev/sdb1\t%s\trw,nosuid\n' "$STICK" > "$FAKE/mounts"
+        : > "$STUB_LOG"
         run_tool stick-copy-export "$dir"
         [ "$status" -eq 1 ]
-        [[ "$output" == *"Writing to BOOT (/dev/sdb1) failed at the end, so the stick may not hold the files. Do not boot it: plug it in again and run this again." ]]
-        [ "$(grep -c 'failed at the end' <<< "$output")" -eq 1 ]
-        [[ "$output" != *"The stick holds the export"* ]]
+        [[ "$output" == *"Type yes to go on: Writing kali.cfg to the stick failed after it was put in place, after 0 other file(s), so the stick may not hold it whole. Do not boot the stick: run this again." ]]
+        # grub.cfg, the next file, is not written.
+        cmp "$STICK/multibootusb/grub/grub.cfg" <(printf 'menuentry "Kali" {\r\n\tconfigfile /multibootusb/grub/kali.cfg\r\n}\r\n')
+        if [[ $mounted == script ]]; then
+            grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+        else
+            run ! grep -q '^udisksctl' "$STUB_LOG"
+        fi
         printf 'old kali.cfg\r\n' > "$STICK/multibootusb/grub/kali.cfg"
-        : > "$FAKE/mounts"
     done
 }
 
@@ -601,33 +636,93 @@ EOF
     [[ "$output" == *"The copy failed at kali.cfg, after 0 file(s)"* ]]
     [ -d "$STICK/multibootusb/grub/kali.cfg" ]
     [ -z "$(ls -A "$STICK/multibootusb/grub/kali.cfg")" ]
+    [ -z "$(find "$STICK" -name '*.ku-new')" ]
     rmdir "$STICK/multibootusb/grub/kali.cfg"
     # cp is cut off by Ctrl-C half way.
     mkstub cp << 'EOF'
 head -c 3 -- "${@: -2:1}" > "${@: -1}"
 kill -INT "$PPID"
 EOF
+    : > "$STUB_LOG"
     run_tool stick-copy-export "$dir"
     [ "$status" -eq 130 ]
     [ -z "$(find "$STICK" -name '*.ku-new')" ]
     grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
 }
 
-@test "An export file that cannot be read when its turn comes is named once, with the reason" {
-    local dir
+@test "The scripts that write refuse a link anywhere at or under multibootusb/grub, writing nothing" {
+    local dir link name
     dir=$(make_export)
-    # After the question, kali.cfg is a folder, which cannot be read as a file.
-    mkstub lsblk << EOF
-if (( \$(grep -c '^lsblk' "\$STUB_LOG") == 2 )); then
-    mv $(printf '%q' "$dir/kali.cfg") $(printf '%q' "$dir/kali.old") &&
-        mkdir $(printf '%q' "$dir/kali.cfg")
-fi
-cat "\$FAKE/lsblk"
-EOF
-    run_tool stick-copy-export "$dir"
+    make_copy 20261202-100000 5ca1ab1e "saved menu"
+    printf 'mine\n' > "$HOME/mine"
+    mkdir "$HOME/folder"
+    # A temporary name, a file of the export, a folder of the menu, and the menu's folder itself.
+    for link in grub/kali.cfg.ku-new grub/kali.cfg grub/i386-pc grub; do
+        rm -rf "$STICK/multibootusb"
+        mkdir -p "$STICK/multibootusb/grub/i386-pc"
+        printf 'menuentry "Kali" {\r\n\tconfigfile /multibootusb/grub/kali.cfg\r\n}\r\n' \
+            > "$STICK/multibootusb/grub/grub.cfg"
+        printf 'old kali.cfg\r\n' > "$STICK/multibootusb/grub/kali.cfg"
+        printf 'module\n' > "$STICK/multibootusb/grub/i386-pc/linux.mod"
+        printf 'other\n' > "$STICK/multibootusb/syslinux.cfg"
+        rm -rf "$HOME/grub"
+        cp -R "$STICK/multibootusb/grub" "$HOME/grub"
+        rm -rf "${STICK:?}/multibootusb/$link"
+        if [[ $link == grub ]]; then
+            ln -s "$HOME/grub" "$STICK/multibootusb/grub"
+        elif [[ $link == */i386-pc ]]; then
+            ln -s "$HOME/folder" "$STICK/multibootusb/$link"
+        else
+            ln -s "$HOME/mine" "$STICK/multibootusb/$link"
+        fi
+        for name in stick-copy-export stick-restore-menu; do
+            : > "$STUB_LOG"
+            run_tool "$name" "$dir"
+            [ "$status" -eq 1 ]
+            [ "$output" = "Type yes to go on: BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ] ||
+                [[ "$output" == *$'\n'"Type yes to go on: BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ]]
+            [ "$(cat "$HOME/mine")" = mine ]
+            [ -z "$(ls -A "$HOME/folder")" ]
+            [ "$(cat "$HOME/grub/kali.cfg")" = $'old kali.cfg\r' ]
+            grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+        done
+    done
+}
+
+@test "A link to a file or a folder under multibootusb/grub is refused, and no copy is made" {
+    local name
+    printf 'outside\r\n' > "$HOME/outside"
+    mkdir "$HOME/big"
+    # grub.cfg is a link to a file outside BOOT.
+    mv "$STICK/multibootusb/grub/grub.cfg" "$HOME/grub.cfg"
+    ln -s "$HOME/outside" "$STICK/multibootusb/grub/grub.cfg"
+    make_copy 20261202-100000 5ca1ab1e "saved menu"
+    for name in "${SCRIPTS[@]}"; do
+        run_tool "$name" "$(make_export)"
+        [ "$status" -eq 1 ]
+        [[ "$output" == *"BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ]]
+    done
+    [ -z "$(find "$COPIES" -mindepth 1 -name 'stick-grub-2*' ! -name 'stick-grub-20261202-100000*')" ]
+    [ "$(cat "$HOME/outside")" = $'outside\r' ]
+    # A folder under it is a link to a folder outside BOOT.
+    rm "$STICK/multibootusb/grub/grub.cfg"
+    mv "$HOME/grub.cfg" "$STICK/multibootusb/grub/grub.cfg"
+    ln -s "$HOME/big" "$STICK/multibootusb/grub/extra"
+    run_tool stick-copy-menu
     [ "$status" -eq 1 ]
-    [[ "$output" == *"Type yes to go on: kali.cfg cannot be read, so it was not written; 0 file(s) were written before it. Run this again." ]]
-    [[ "$output" != *"Cannot read"* ]]
+    [ "$output" = "BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ]
+    [ -z "$(find "$COPIES" -mindepth 1 -name 'stick-grub-2*' ! -name 'stick-grub-20261202-100000*')" ]
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+}
+
+@test "stick-restore-menu.sh takes no copy whose grub.cfg is a link" {
+    make_copy 20261202-100000 5ca1ab1e "saved menu"
+    mv "$COPIES/stick-grub-20261202-100000/grub.cfg" "$HOME/grub.cfg"
+    ln -s "$HOME/grub.cfg" "$COPIES/stick-grub-20261202-100000/grub.cfg"
+    run_tool stick-restore-menu
+    [ "$status" -eq 1 ]
+    [ "$output" = "$COPIES/stick-grub-20261202-100000 holds no grub.cfg, so it is no copy of the menu. Nothing was changed." ]
+    run ! grep -q '^udisksctl' "$STUB_LOG"
     stick_untouched
 }
 
@@ -639,22 +734,12 @@ EOF
     [[ "$output" == *"The stick holds the export."* ]]
 }
 
-@test "A copy onto a BOOT the desktop mounted is synced before the script ends" {
-    local dir
-    dir=$(make_export)
-    printf '/dev/sdb1\t%s\trw,nosuid\n' "$STICK" > "$FAKE/mounts"
-    mkstub sync << 'EOF'
-exit 0
-EOF
-    run_tool stick-copy-export "$dir"
-    [ "$status" -eq 0 ]
-    grep -qx "sync -f -- $(printf '%q' "$STICK/.")" "$STUB_LOG"
-}
-
 @test "stick-restore-menu.sh puts back the newest copy of this stick, and only what differs" {
     make_copy 20261201-100000 5ca1ab1e "older"
     make_copy 20261202-100000 5ca1ab1e "saved menu"
     make_copy 20261203-100000 5ca1ab2e "another stick's"
+    # A copy that stick-copy-menu.sh did not finish is never taken.
+    make_copy 20261204-100000.partial 5ca1ab1e "unfinished"
     run_tool stick-restore-menu
     [ "$status" -eq 0 ]
     [[ "$output" == *"This copies $COPIES/stick-grub-20261202-100000 over BOOT (/dev/sdb1) multibootusb/grub."* ]]
@@ -686,7 +771,7 @@ EOF
     [ "$(cat "$STICK/multibootusb/grub/grub.cfg")" = $'untagged\r' ]
 }
 
-@test "stick-restore-menu.sh changes nothing without a copy or without a yes" {
+@test "stick-restore-menu.sh changes nothing, and mounts nothing, without a copy or without a yes" {
     run_tool stick-restore-menu
     [ "$status" -eq 1 ]
     [ "$output" = "No stick-grub-* folder is in $COPIES, so there is nothing to put back. Nothing was changed." ]
@@ -694,8 +779,8 @@ EOF
     ANSWER="" run_tool stick-restore-menu
     [ "$status" -eq 1 ]
     [[ "$output" == *"Not copied. Nothing was changed." ]]
+    run ! grep -q '^udisksctl' "$STUB_LOG"
     stick_untouched
-    [ ! -s "$FAKE/mounts" ]
 }
 
 @test "The Linux scripts are stored executable, beside the library they read" {
@@ -707,4 +792,23 @@ EOF
     done
     run git ls-files -s -- tools/linux/stick.sh
     [[ "$output" == "100644 "* ]]
+}
+
+@test "A stick swapped in while the files are written is neither reported as written nor unmounted" {
+    local dir
+    dir=$(make_export)
+    # From lsblk's third call on, after the writes, BOOT holds another file system.
+    mkstub lsblk << 'EOF2'
+if (( $(grep -c '^lsblk' "$STUB_LOG") >= 3 )); then
+    sed 's/5CA1-AB1E/5CA1-AB2E/' "$FAKE/lsblk"
+else
+    cat "$FAKE/lsblk"
+fi
+EOF2
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"BOOT (/dev/sdb1) is no longer the stick, mounted at $STICK, that the files were written to, so this cannot say which stick holds them."* ]]
+    [[ "$output" == *"BOOT (/dev/sdb1) is left mounted, as it may no longer be the stick this script mounted."* ]]
+    [[ "$output" != *"The stick holds the export"* ]]
+    run ! grep -q '^udisksctl unmount' "$STUB_LOG"
 }

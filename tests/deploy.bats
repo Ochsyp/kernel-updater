@@ -697,8 +697,9 @@ not changed, but multibootusb/grub/kali.cfg was written before it"* ]]
     [ "$(< "$OUT/SHA256SUMS")" = "$(sha256 "$OUT/kali.cfg")  kali.cfg"$'\n'"$(sha256 \
         "$OUT/grub.cfg")  grub.cfg" ]
     (cd "$OUT" && sha256sum -c --quiet SHA256SUMS)
-    grep -q -F 'there: in Windows into BOOT:\multibootusb\grub\, or from a' "$OUT/DEPLOY.txt"
-    grep -q -F 'Linux PC with tools/linux/stick-copy-export.sh of the release' "$OUT/DEPLOY.txt"
+    grep -q -F 'there: in Windows into BOOT:\multibootusb\grub\, or, when' "$OUT/DEPLOY.txt"
+    grep -q -F 'BOOT is FAT, from a Linux PC with tools/linux/stick-copy-export.sh of the release,' \
+        "$OUT/DEPLOY.txt"
     # tools/linux/stick-copy-export.sh takes the names from lines indented by five spaces.
     [ "$(grep -c -E '^ {5}(kali|grub)\.cfg$' "$OUT/DEPLOY.txt")" -eq 2 ]
     # Library code started without bin/kernel-updater names the installed path.

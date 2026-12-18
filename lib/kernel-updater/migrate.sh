@@ -1021,7 +1021,7 @@ _ku_mg_menu_again() {
     KU_MG_CHANGED=1
     if [[ $KU_DK_DEPLOY == export ]]; then
         ku_plan "menu: grub.cfg sources kali.cfg already; export kali.cfg alone to" \
-            "output_dir for Windows to copy: $KU_DK_DEPLOY_WHY"
+            "output_dir to copy to the stick: $KU_DK_DEPLOY_WHY"
     else
         ku_plan "menu: grub.cfg sources kali.cfg already; write kali.cfg alone to" \
             "partition 1 (deploy = $KU_DK_DEPLOY)"
@@ -1066,7 +1066,7 @@ _ku_mg_menu_again() {
 # Write kali.cfg and the new grub.cfg from the directory TMP to partition 1, kali.cfg first,
 # so that the old menu keeps working until grub.cfg changes, as the plan read them with the
 # SHA-256 EXPK and EXPG, then remove an export the new files, with the SHA-256 SUMK and SUMG,
-# make stale; or export both for Windows to copy. A dry run only says what it would.
+# make stale; or export both to copy to the stick. A dry run only says what it would.
 _ku_mg_deploy() {
     local tmp=$1
     if [[ $KU_DK_DEPLOY == export ]]; then
@@ -1104,7 +1104,7 @@ _ku_mg_export() {
     ku_export "$(ku_path "${KU_CONF[output_dir]}")" "$@"
     if [[ ${KU_CONF[output_dir]} != "$KU_MG_CONF_OUTPUT" ]]; then
         ku_log warning "--output-dir took this export away from the output_dir of the" \
-            "configuration, the only one check's deployed item reads: once Windows copied the" \
+            "configuration, the only one check's deployed item reads: once the stick holds the" \
             "files, compare them with SHA256SUMS yourself, as check cannot, then remove the" \
             "export, which a later write removes when it makes it stale only when given the" \
             "same --output-dir"
@@ -1118,7 +1118,7 @@ _ku_mg_export() {
 _ku_mg_menu_plan() {
     local title=$1 expk=$2 n=$3 sumk=$4 sumg=$5
     if [[ $KU_DK_DEPLOY == export ]]; then
-        ku_plan "menu: export kali.cfg and grub.cfg to output_dir for Windows to copy:" \
+        ku_plan "menu: export kali.cfg and grub.cfg to output_dir to copy to the stick:" \
             "$KU_DK_DEPLOY_WHY"
     else
         ku_plan "menu: write kali.cfg and grub.cfg to partition 1 (deploy = $KU_DK_DEPLOY)"
@@ -1610,7 +1610,7 @@ _ku_mg_stage_finalize() {
     fi
     KU_MG_CHANGED=1
     if [[ $KU_DK_DEPLOY == export ]]; then
-        ku_plan "finalize: export grub.cfg to output_dir for Windows to copy:" \
+        ku_plan "finalize: export grub.cfg to output_dir to copy to the stick:" \
             "$KU_DK_DEPLOY_WHY"
     else
         ku_plan "finalize: write grub.cfg to partition 1 (deploy = $KU_DK_DEPLOY), then" \
@@ -1647,7 +1647,7 @@ _ku_mg_stage_finalize() {
 _ku_mg_finalize_deploy() {
     if [[ $KU_DK_DEPLOY == export ]]; then
         _ku_mg_export "$1/grub.cfg"
-        ku_log info "once Windows copied grub.cfg, run '$KU_CMD baseline' to record" \
+        ku_log info "once grub.cfg is copied to the stick, run '$KU_CMD baseline' to record" \
             "the stick's boot code for check's tripwire"
         return 0
     fi
@@ -2069,7 +2069,7 @@ _ku_mg_rollback_menu() {
             "longer holds the stage's own export: $KU_DK_DEPLOY_WHY"
     elif [[ $KU_DK_DEPLOY == export ]]; then
         ku_plan "rollback of the $stage stage run $stamp: export grub.cfg as it was before" \
-            "to output_dir for Windows to copy: $KU_DK_DEPLOY_WHY"
+            "to output_dir to copy to the stick: $KU_DK_DEPLOY_WHY"
     elif (( ! write )); then
         ku_plan "rollback of the $stage stage run $stamp: grub.cfg is as the backup holds" \
             "it already, so only the backup is marked as rolled back"
@@ -2095,7 +2095,7 @@ _ku_mg_rollback_menu() {
     fi
     if [[ $stage == menu ]]; then
         ku_plan "$KU_MG_KALI stays on partition 1, where the grub.cfg put back no longer" \
-            "uses it: check's kali-menu item fails until you delete it from Windows or run the" \
+            "uses it: check's kali-menu item fails until you delete it from the stick or run the" \
             "menu stage again"
     else
         ku_plan "$KU_MG_KALI stays on partition 1, where the grub.cfg put back sources it"
@@ -2151,8 +2151,8 @@ _ku_mg_rollback_kali() {
             write=1
         fi
         if [[ $KU_DK_DEPLOY == export ]]; then
-            ku_plan "$run export kali.cfg as it was before to output_dir for Windows to" \
-                "copy: $KU_DK_DEPLOY_WHY"
+            ku_plan "$run export kali.cfg as it was before to output_dir to copy to the" \
+                "stick: $KU_DK_DEPLOY_WHY"
         elif (( ! write )); then
             ku_plan "$run kali.cfg is as the backup holds it already, so only the backup" \
                 "is marked as rolled back"

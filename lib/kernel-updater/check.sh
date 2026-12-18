@@ -1002,7 +1002,7 @@ _ku_check_kali_menu() {
     elif (( ! sources )); then
         _ku_check_add fail kali-menu "multibootusb/grub/kali.cfg exists, but grub.cfg does not" \
             "source it through the block kernel-updater migrate writes: after a rollback of the" \
-            "menu stage, delete kali.cfg from Windows or run that stage again"
+            "menu stage, delete kali.cfg from the stick or run that stage again"
     elif ! legacy=$(ku_menu_legacy_count "$cfg"); then
         _ku_check_add fail kali-menu "the braces or quotes of grub.cfg do not balance"
     elif (( legacy )); then

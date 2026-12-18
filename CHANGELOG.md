@@ -7,6 +7,28 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+
+- `stick-copy-export.sh` and `stick-restore-menu.sh` write only a FAT BOOT and refuse an NTFS one
+  in a plain sentence; `stick-copy-menu.sh` still reads both.
+- The two scripts that write ask first, and mount BOOT only after the `yes`.
+- `DEPLOY.txt` names the Linux script for a FAT BOOT only, and the tool's messages about an export
+  say to copy it to the stick, not to copy it from Windows.
+
+### Fixed
+
+- The Linux scripts wait until the stick holds each file after its rename, and stop at the first
+  write that fails.
+- They follow no link on BOOT.
+- A copy of the menu that fails leaves no folder that `stick-restore-menu.sh` could put back.
+- When udisks can mount BOOT only read-only, they say why, rather than to unmount it.
+- Ctrl-C while BOOT is unmounted at the end no longer leaves it mounted, and a BOOT that is gone
+  at the end is not reported as left mounted.
+- The copies of the menu are always in `~/.local/share/kernel-updater/stick-grub`, as the guide
+  says.
+- Only a mount that a running Linux needs, such as `/` or `/boot`, marks the stick as in use. The
+  refusal names the mount point, not the device behind it.
+
 ## [1.1.0] - 2026-12-18
 
 The stick's steps from a Linux PC. Install it over 1.0.2 the same way; nothing is to be migrated,

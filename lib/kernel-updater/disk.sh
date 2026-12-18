@@ -654,7 +654,7 @@ ku_in_vm() {
 
 # Pick how a writer deploys to partition 1, from deploy, and reach its root: direct writes
 # through a mount of the partition, path through p1_path, and export leaves the files in
-# output_dir for Windows to copy. In a VM, where Windows may have partition 1 mounted on the
+# output_dir to copy to the stick. In a VM, where Windows may have partition 1 mounted on the
 # host, this system never writes partition 1 itself: auto and direct export there, and only
 # path writes, through the host. Elsewhere auto writes directly. Without --write-fat every mode
 # exports a FAT partition 1, and auto says so as info; with it, _ku_deploy_resolve_fat decides.
@@ -714,7 +714,7 @@ ku_deploy_resolve() {
         ku_log info "deploy = auto picks export: $why"
     elif [[ $name != export ]]; then
         ku_log warning "deploy = $name cannot write partition 1: $why; the files go to" \
-            "output_dir for Windows to copy instead"
+            "output_dir to copy to the stick instead"
     fi
     # shellcheck disable=SC2034 # read by the commands that deploy
     KU_DK_DEPLOY="export" KU_DK_DEPLOY_WHY=$why

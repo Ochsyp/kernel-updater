@@ -21,7 +21,8 @@ apt removes that kernel, the entries point at files that are gone. `migrate` sol
 
 - the stick and the Kali install above, with `/boot` in a LUKS container and an ext filesystem
   that the stick's GRUB can unlock and read. `check`'s `boot-luks` and `boot-ext` items test it;
-- Windows, to back up the stick's menu and to copy an export to the stick;
+- Windows or a Linux PC, to back up the stick's menu and to copy an export to the stick. A Linux
+  PC writes only a FAT BOOT;
 - these tools in Kali; a Kali install has the ones `check` and the hooks read:
 
 | Tool | Package | Needed by |

@@ -115,7 +115,7 @@ private_output() {
     run_ku migrate --stage menu --yes
     [ "$status" -eq 0 ] || { printf '%s\n' "$stderr" >&2; return 1; }
     [[ "$stderr" == *"info: deploy = auto picks export: partition 1 is FAT, which kernel-updater"* ]]
-    [[ "$stderr" == *"plan: menu: export kali.cfg and grub.cfg to output_dir for Windows"* ]]
+    [[ "$stderr" == *"plan: menu: export kali.cfg and grub.cfg to output_dir to copy to the stick"* ]]
     private_output
     cmp "$FIXTURES/kali.expected.cfg" "$out/kali.cfg"
     cmp "$BATS_TEST_TMPDIR/grub.after" "$out/grub.cfg"

@@ -754,7 +754,7 @@ Windows left partition 1 safe to write cannot be checked|private|0" ]
     [ "$status" -eq 0 ]
     [ "$output" = "export|$IN_VM|private|0" ]
     [[ "$stderr" == *"warning: deploy = direct cannot write partition 1: this system runs in"* ]]
-    [[ "$stderr" == *"the files go to output_dir for Windows to copy instead"* ]]
+    [[ "$stderr" == *"the files go to output_dir to copy to the stick instead"* ]]
     refute_line_match ',rw' "$STUB_LOG"
     grep -q "^mount -t ntfs3 -o nosuid\\\\,nodev\\\\,noexec\\\\,ro /dev/sdb1 " "$STUB_LOG"
     private_output
@@ -785,7 +785,7 @@ EOF
     [ "$status" -eq 0 ]
     [ "$output" = "export|partition 1 mounts only read-only|private|0" ]
     [[ "$stderr" == *"warning: deploy = direct cannot write partition 1: partition 1 mounts"* ]]
-    [[ "$stderr" == *"the files go to output_dir for Windows to copy instead"* ]]
+    [[ "$stderr" == *"the files go to output_dir to copy to the stick instead"* ]]
     # The read-write mount fails, as ntfs3's does on a volume marked dirty, and a read-only one
     # serves the export's reads.
     export TARGET_OPTS=rw MOUNT_RW_FAIL=1
