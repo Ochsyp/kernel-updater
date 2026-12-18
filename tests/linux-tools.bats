@@ -752,3 +752,22 @@ EOF
     run git ls-files -s -- tools/linux/stick.sh
     [[ "$output" == "100644 "* ]]
 }
+
+@test "A stick swapped in while the files are written is neither reported as written nor unmounted" {
+    local dir
+    dir=$(make_export)
+    # From lsblk's third call on, after the writes, BOOT holds another file system.
+    mkstub lsblk << 'EOF2'
+if (( $(grep -c '^lsblk' "$STUB_LOG") >= 3 )); then
+    sed 's/5CA1-AB1E/5CA1-AB2E/' "$FAKE/lsblk"
+else
+    cat "$FAKE/lsblk"
+fi
+EOF2
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"BOOT (/dev/sdb1) is no longer the stick, mounted at $STICK, that the files were written to, so this cannot say which stick holds them."* ]]
+    [[ "$output" == *"BOOT (/dev/sdb1) is left mounted, as it may no longer be the stick this script mounted."* ]]
+    [[ "$output" != *"The stick holds the export"* ]]
+    run ! grep -q '^udisksctl unmount' "$STUB_LOG"
+}

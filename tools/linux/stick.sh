@@ -27,26 +27,25 @@ ks_stop() {
 
 # At the end, however the script ends, and with signals ignored so that it runs to its end:
 # remove the temporary file a write left, and unmount BOOT when this script mounted it and it is
-# still mounted there. Says so, and sets the exit status to 1, when BOOT stays mounted.
+# still the BOOT it mounted (ks_ours). Says so, and sets the exit status to 1, when BOOT stays
+# mounted; says nothing when it is gone, as when the stick was pulled.
 ks_exit() {
     local status=$?
-    local -a mounts=()
     trap - EXIT
     trap '' HUP INT TERM
     if [[ -n $KS_TMP ]]; then
         rm -f -- "$KS_TMP" 2> /dev/null || true
     fi
     if (( KS_MOUNTED )); then
-        mapfile -t mounts < <(ks_mounts "$KS_DEV")
-        if (( ${#mounts[@]} == 1 )) && [[ ${mounts[0]#*$'\t'} == "$KS_MNT" ]]; then
+        if ks_ours; then
             if ! udisksctl unmount -b "$KS_DEV" > /dev/null; then
                 echo "BOOT ($KS_DEV) could not be unmounted, as udisksctl says above. Close what" \
                     "uses it, then eject it in the file manager before you unplug the stick." >&2
                 (( status )) || status=1
             fi
-        elif (( ${#mounts[@]} > 0 )); then
-            echo "BOOT ($KS_DEV) is left mounted, as it is no longer just where this script" \
-                "mounted it. Eject it in the file manager before you unplug the stick." >&2
+        elif [[ -n $(ks_mounts "$KS_DEV") ]]; then
+            echo "BOOT ($KS_DEV) is left mounted, as it may no longer be the stick this script" \
+                "mounted. Eject it in the file manager before you unplug the stick." >&2
             (( status )) || status=1
         fi
     fi
@@ -226,6 +225,21 @@ ks_mounts() {
     done < <(findmnt -P -n -o TARGET,OPTIONS -S "$1" || true)
 }
 
+# Return 0 while KS_DEV is mounted once, at KS_MNT, and holds the file system ks_find_boot found:
+# a stick that took BOOT's name and mount point has a file system of its own.
+ks_ours() {
+    local line fsid=""
+    local -a mounts=()
+    local -A f=()
+    mapfile -t mounts < <(ks_mounts "$KS_DEV")
+    (( ${#mounts[@]} == 1 )) && [[ ${mounts[0]#*$'\t'} == "$KS_MNT" ]] || return 1
+    while IFS= read -r line; do
+        ks_fields "$line" f
+        [[ ${f[NAME]:-} != "$KS_DEV" ]] || fsid=${f[UUID]:-}
+    done < <(lsblk -P -p -o NAME,UUID 2> /dev/null || true)
+    [[ $fsid == "$KS_UUID" ]]
+}
+
 # Set KS_MNT to where BOOT is mounted, mounting it through udisks first when it is not, read-only
 # when MODE is ro. A mount there already is used as it is, and stays; one this script made is
 # unmounted at its exit. Stops when BOOT is mounted more than once, read-only for a MODE of rw,
@@ -352,7 +366,7 @@ ks_put() {
 
 # Write each file KS_FILES names from the folder FROM into the folder TO on the stick, in that
 # order and through ks_put: only those whose SHA-256 on the stick differs from KS_SUMS. Sets
-# KS_COPIED to how many it wrote.
+# KS_COPIED to how many it wrote. Stops when BOOT is no longer the stick it began on.
 ks_copy_files() {
     local from=$1 to=$2 file have
     KS_COPIED=0
@@ -365,6 +379,9 @@ ks_copy_files() {
         ks_put "$from/$file" "$to/$file" "${KS_SUMS[$file]}" "$file" "$KS_COPIED"
         KS_COPIED=$((KS_COPIED + 1))
     done
+    ks_ours || ks_stop "BOOT ($KS_DEV) is no longer the stick, mounted at $KS_MNT, that the" \
+        "files were written to, so this cannot say which stick holds them. Plug in only the" \
+        "stick, then run this again."
 }
 
 # Ask QUESTION and stop unless the answer, read from stdin, is yes.
