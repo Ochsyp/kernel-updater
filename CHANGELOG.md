@@ -7,6 +7,16 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-18
+
+Safer steps from a Linux PC. Install it over 1.1.0 the same way; nothing is to be migrated, and
+the configuration, the baseline and the backups stay as they are. What you may notice:
+
+- The Linux scripts that write ask before they mount BOOT, write only a FAT BOOT, refuse a link
+  at or under `multibootusb/grub`, and wait until the stick holds each file.
+- Messages about an export say to copy it to the stick, and `DEPLOY.txt` names the Linux script
+  for a FAT BOOT only.
+
 ### Changed
 
 - `stick-copy-export.sh` and `stick-restore-menu.sh` write only a FAT BOOT and refuse an NTFS one
@@ -458,7 +468,8 @@ feature once.
 - `update_kernel.sh`, the original script, with its tests. Use `kernel-updater` as
   `docs/migration.md` describes, and `docs/runbook.md` for routine use and recovery.
 
-[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/Ochsyp/kernel-updater/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.0...v1.0.1
