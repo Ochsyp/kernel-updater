@@ -89,6 +89,9 @@ Each script refuses with a plain sentence, and changes nothing, when BOOT:
 - holds no `multibootusb/grub/grub.cfg`;
 - is on a disk with another partition in use on this PC, as when this Linux runs from the stick.
 
+They also refuse while a VM runs on the PC, VirtualBox, VMware or QEMU, since it may run Kali from
+the stick. Shut it down first.
+
 The scripts:
 
 - `stick-copy-menu.sh`: step 1. It mounts BOOT read-only and copies `multibootusb/grub` to a

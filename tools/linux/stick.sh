@@ -28,6 +28,7 @@ ks_need() {
         case $tool in
             udisksctl) pkg=udisks2 ;;
             lsblk | findmnt) pkg=util-linux ;;
+            pgrep) pkg=procps ;;
             *) pkg=coreutils ;;
         esac
         ks_stop "$tool is not installed: install the package $pkg, then run this again." \
@@ -57,11 +58,24 @@ ks_copy_folder() {
     printf '%s\n' "$data/kernel-updater/stick-grub"
 }
 
+# Stop while a VM runs on this PC: it may run Kali from the stick, which then must not be
+# mounted here too. VirtualBox hides from the user which devices it has open, so the check
+# looks for the VM's process instead: VirtualBox's, VMware's or QEMU's.
+ks_no_vm() {
+    local vm
+    vm=$(pgrep -l -x 'VirtualBoxVM|VBoxHeadless|vmware-vmx|qemu-system-.*' | head -n 1) || true
+    if [[ -n $vm ]]; then
+        ks_stop "A VM runs on this PC (${vm#* }), and it may have the stick: shut it down, then" \
+            "run this again. Nothing was changed."
+    fi
+}
+
 # Find the stick's BOOT: the one partition labelled BOOT, FAT or NTFS, on a USB disk of which
-# nothing else is mounted on this PC. Sets KS_DEV, KS_DISK, KS_FSTYPE and KS_ID, or stops with
-# the sentence that says why there is none. Changes nothing.
+# nothing else is mounted on this PC, while no VM runs here (ks_no_vm). Sets KS_DEV, KS_DISK,
+# KS_FSTYPE and KS_ID, or stops with the sentence that says why there is none. Changes nothing.
 ks_find_boot() {
     local line key value row=0 i up hops
+    ks_no_vm
     local -a name=() parent=() type=() label=() fstype=() tran=() ptuuid=() mnt=() found=()
     local -A index=()
     while IFS= read -r line; do

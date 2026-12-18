@@ -19,7 +19,7 @@ if (( $# != 1 )) || [[ $1 == -* ]]; then
 fi
 dir=${1%/}
 ks_not_root
-ks_need lsblk findmnt udisksctl sha256sum
+ks_need lsblk findmnt udisksctl sha256sum pgrep
 
 # The export, as kernel-updater writes it: DEPLOY.txt lists the files, each on a line of its
 # own indented by five spaces, in the order to copy them, and SHA256SUMS holds their sums.

@@ -78,6 +78,8 @@ case $1 in
     *) exit 2 ;;
 esac
 EOF
+    # No VM runs, whatever runs the tests.
+    mkstub pgrep <<< 'exit 1'
     default_disks
 }
 
@@ -199,6 +201,29 @@ make_copy() {
     done
     run ! grep -q '^udisksctl' "$STUB_LOG"
     stick_untouched
+}
+
+@test "Each Linux script refuses while a VM runs on this PC, also after its question" {
+    local name dir
+    dir=$(make_export)
+    mkstub pgrep <<< 'echo "4242 VirtualBoxVM"'
+    for name in "${SCRIPTS[@]}"; do
+        run_tool "$name" "$dir"
+        [ "$status" -eq 1 ]
+        [ "$output" = "A VM runs on this PC (VirtualBoxVM), and it may have the stick: shut it down, then run this again. Nothing was changed." ]
+    done
+    run ! grep -q -e '^lsblk' -e '^udisksctl' "$STUB_LOG"
+    # A VM started while the question waited stops the copy too.
+    : > "$STUB_LOG"
+    mkstub pgrep << 'EOF'
+(( $(grep -c '^pgrep' "$STUB_LOG") >= 2 )) || exit 1
+echo "4242 vmware-vmx"
+EOF
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"A VM runs on this PC (vmware-vmx), and it may have the stick"* ]]
+    stick_untouched
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
 }
 
 @test "Each Linux script refuses to run as root, before it looks for BOOT" {

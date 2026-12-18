@@ -13,7 +13,7 @@ if ! . "$here/stick.sh"; then
 fi
 
 ks_not_root
-ks_need lsblk findmnt udisksctl sha256sum
+ks_need lsblk findmnt udisksctl sha256sum pgrep
 ks_find_boot
 ks_mount ro
 source="$KS_MNT/multibootusb/grub"

@@ -36,6 +36,8 @@ setup() {
     mkstub lsblk << EOF
 $REAL_LSBLK "\$@" | sed '/^NAME="${STICK_LOOP//\//\\/}" /{s/TYPE="loop"/TYPE="disk"/;s/TRAN="[^"]*"/TRAN="usb"/}'
 EOF
+    # No VM runs, whatever runs the job.
+    mkstub pgrep <<< 'exit 1'
     # udisksctl mount and unmount, with mount and umount under MEDIA.
     mkstub udisksctl << 'EOF'
 case $1 in
