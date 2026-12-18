@@ -258,12 +258,19 @@ EOF
 }
 
 @test "A VM that runs as qemu-kvm, as libvirt starts it, is found" {
-    local pid
-    cp "$(command -v sleep)" "$BATS_TEST_TMPDIR/qemu-kvm"
-    "$BATS_TEST_TMPDIR/qemu-kvm" 30 > /dev/null 2>&1 3>&- &
+    local pid i
+    # A script runs under its own file's name, whatever sleep is on this system.
+    printf '#!/bin/bash\nfor (( i = 0; i < 300; i++ )); do sleep 0.1; done\n' \
+        > "$BATS_TEST_TMPDIR/qemu-kvm"
+    chmod +x "$BATS_TEST_TMPDIR/qemu-kvm"
+    "$BATS_TEST_TMPDIR/qemu-kvm" > /dev/null 2>&1 3>&- &
     pid=$!
+    for (( i = 0; i < 50; i++ )); do
+        [[ $(cat "/proc/$pid/comm" 2> /dev/null) != qemu-kvm ]] || break
+        sleep 0.1
+    done
     run bash -c '. "$1"; ks_no_vm' _ "$REPO_DIR/tools/linux/stick.sh"
-    kill "$pid"
+    kill "$pid" 2> /dev/null || true
     [ "$status" -eq 1 ]
     [[ "$output" == "A VM runs on this PC ("*"), and it may have the stick"* ]]
 }
