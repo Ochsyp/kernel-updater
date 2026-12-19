@@ -23,6 +23,10 @@ Each version is the GitHub release `vX.Y.Z`.
 - A signal at the very start of the clean-up no longer skips the unmount.
 - On an NTFS BOOT, `stick-copy-export.sh` also names running the stage again in Kali booted
   natively, and `stick-restore-menu.sh` names step E.
+- The two steps done by hand on partition 1, setting GRUB's default entry and deleting an unused
+  `kali.cfg`, say that a Linux PC does them only on a FAT BOOT.
+- `docs/commands.md` gives `lint`'s `--grub-dir` as an option to repeat, and all its exit codes:
+  64 on a usage error and 78 on a bad configuration too.
 
 ## [1.1.1] - 2026-12-18
 
