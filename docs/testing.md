@@ -75,6 +75,8 @@ those of one suite. The suites in `tests/` run with stub tools and need no root:
     - `grub-script-check` on the example configs and on a syntax error for `lint`;
     - the lint fixture under both `mawk` and `gawk`;
     - one test takes a real `flock`.
+- `docs.bats`: each command line in `docs/commands.md` is the command's own usage line, and the
+  exit codes the sections of `lint` and `check` name are those their usage names.
 - `contrib.bats`:
   - runs `contrib/initramfs/overlayroot-rw` with stub `mount`, `umount` and `mkdir`, and a mounts
     file in place of `/proc/mounts`;
