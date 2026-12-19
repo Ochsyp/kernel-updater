@@ -7,6 +7,16 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-19
+
+Sturdier steps from a Linux PC. Install it over 1.1.1 the same way; nothing is to be migrated,
+and in Kali only the version changes. What you may notice:
+
+- The Linux scripts check the stick's files as the stick holds them, and say so when a write did
+  not reach it.
+- `stick-copy-menu.sh` and `stick-restore-menu.sh` stop with their usage when given an argument.
+- The guides say that a Linux PC does the hand steps on BOOT only when it is FAT.
+
 ### Fixed
 
 - The Linux scripts compare the stick's files past the PC's cache, and flush BOOT once more
@@ -489,7 +499,8 @@ feature once.
 - `update_kernel.sh`, the original script, with its tests. Use `kernel-updater` as
   `docs/migration.md` describes, and `docs/runbook.md` for routine use and recovery.
 
-[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/Ochsyp/kernel-updater/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/Ochsyp/kernel-updater/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/Ochsyp/kernel-updater/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.2...v1.1.0
 [1.0.2]: https://github.com/Ochsyp/kernel-updater/compare/v1.0.1...v1.0.2
