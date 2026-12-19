@@ -97,6 +97,16 @@ run_tool() {
     run env PATH="$STUB_BIN:$PATH" bash "$REPO_DIR/tools/linux/$name.sh" "$@" <<< "$answer"
 }
 
+# Run tools/linux/NAME.sh as run_tool does, giving the folder DIR only to stick-copy-export.sh,
+# the one script that takes an argument.
+run_script() {
+    if [[ $1 == stick-copy-export ]]; then
+        run_tool "$1" "$2"
+    else
+        run_tool "$1"
+    fi
+}
+
 # Write an export into the folder DIR as kernel-updater does: kali.cfg and grub.cfg, CRLF, with
 # DEPLOY.txt listing them and SHA256SUMS. Prints DIR.
 make_export() {
@@ -141,7 +151,7 @@ make_copy() {
     : > "$FAKE/lsblk"
     row /dev/sda "" disk "" "" nvme "" ""
     for name in "${SCRIPTS[@]}"; do
-        run_tool "$name" "$dir"
+        run_script "$name" "$dir"
         [ "$status" -eq 1 ]
         [ "$output" = "No BOOT was found on this PC. Looked for a partition labelled BOOT on a USB disk. Plug the stick in, then run this again. Nothing was changed." ]
     done
@@ -155,7 +165,7 @@ make_copy() {
     row /dev/sdc "" disk "" "" usb 5ca1ab2e ""
     row /dev/sdc1 /dev/sdc part BOOT vfat "" 5ca1ab2e ""
     for name in "${SCRIPTS[@]}"; do
-        run_tool "$name" "$dir"
+        run_script "$name" "$dir"
         [ "$status" -eq 1 ]
         [[ "$output" == "More than one partition on USB is labelled BOOT, so this cannot tell which is the stick: unplug the others"* ]]
     done
@@ -199,7 +209,7 @@ EOF
     dir=$(make_export)
     sed -i 's/TRAN="usb"/TRAN="sata"/' "$FAKE/lsblk"
     for name in "${SCRIPTS[@]}"; do
-        run_tool "$name" "$dir"
+        run_script "$name" "$dir"
         [ "$status" -eq 1 ]
         [ "$output" = "BOOT (/dev/sdb1) is not on a USB disk, so it is not the stick. Plug the stick in, then run this again. Nothing was changed." ]
     done
@@ -211,7 +221,7 @@ EOF
     dir=$(make_export)
     sed -i 's/FSTYPE="vfat"/FSTYPE="ext4"/' "$FAKE/lsblk"
     for name in "${SCRIPTS[@]}"; do
-        run_tool "$name" "$dir"
+        run_script "$name" "$dir"
         [ "$status" -eq 1 ]
         [ "$output" = "BOOT (/dev/sdb1) is ext4, not FAT or NTFS, so it is not the MultiBootUSB stick. Nothing was changed." ]
     done
@@ -223,11 +233,12 @@ EOF
     dir=$(make_export)
     make_copy 20261202-100000 5ca1ab1e "saved menu"
     sed -i 's/FSTYPE="vfat"/FSTYPE="ntfs"/' "$FAKE/lsblk"
-    for name in stick-copy-export stick-restore-menu; do
-        run_tool "$name" "$dir"
-        [ "$status" -eq 1 ]
-        [ "$output" = "BOOT (/dev/sdb1) is NTFS, and this script writes only a FAT BOOT. Do this step in Windows instead, as docs/migration.md says. Nothing was changed." ]
-    done
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [ "$output" = "BOOT (/dev/sdb1) is NTFS, and this script writes only a FAT BOOT. Copy the export in Windows instead, as docs/migration.md says. An export of the menu or finalize stage may instead be replaced by running that stage again in Kali booted natively, which writes an NTFS BOOT itself. Nothing was changed." ]
+    run_tool stick-restore-menu
+    [ "$status" -eq 1 ]
+    [ "$output" = "BOOT (/dev/sdb1) is NTFS, and this script writes only a FAT BOOT. Put the menu back in Windows instead, with step E, as docs/migration.md says. Nothing was changed." ]
     run ! grep -q '^udisksctl' "$STUB_LOG"
     stick_untouched
     run_tool stick-copy-menu
@@ -241,7 +252,7 @@ EOF
     # Kali on the stick: partition 2 open under a name that holds an identifier, mounted as /.
     row /dev/mapper/luks-5ca1ab1e-0000-4000-8000-000000000d15 /dev/sdb2 crypt "" ext4 "" "" /
     for name in "${SCRIPTS[@]}"; do
-        run_tool "$name" "$dir"
+        run_script "$name" "$dir"
         [ "$status" -eq 1 ]
         [ "$output" = "A partition of the stick is in use on this PC (/): this Linux runs from the stick, where kernel-updater writes BOOT itself. Use these steps on another Linux PC. Nothing was changed." ]
     done
@@ -287,7 +298,7 @@ EOF
     dir=$(make_export)
     mkstub pgrep <<< 'echo "4242 VirtualBoxVM"'
     for name in "${SCRIPTS[@]}"; do
-        run_tool "$name" "$dir"
+        run_script "$name" "$dir"
         [ "$status" -eq 1 ]
         [ "$output" = "A VM runs on this PC (VirtualBoxVM), and it may have the stick: shut it down, then run this again. Nothing was changed." ]
     done
@@ -313,7 +324,7 @@ EOF
     local name
     mkstub id <<< 'echo 0'
     for name in "${SCRIPTS[@]}"; do
-        run_tool "$name" "$BATS_TEST_TMPDIR"
+        run_script "$name" "$BATS_TEST_TMPDIR"
         [ "$status" -eq 1 ]
         [ "$output" = "Run this as your own user, not as root or with sudo: udisks mounts the stick for you. Nothing was changed." ]
     done
@@ -677,7 +688,7 @@ EOF
         fi
         for name in stick-copy-export stick-restore-menu; do
             : > "$STUB_LOG"
-            run_tool "$name" "$dir"
+            run_script "$name" "$dir"
             [ "$status" -eq 1 ]
             [ "$output" = "Type yes to go on: BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ] ||
                 [[ "$output" == *$'\n'"Type yes to go on: BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ]]
@@ -698,7 +709,7 @@ EOF
     ln -s "$HOME/outside" "$STICK/multibootusb/grub/grub.cfg"
     make_copy 20261202-100000 5ca1ab1e "saved menu"
     for name in "${SCRIPTS[@]}"; do
-        run_tool "$name" "$(make_export)"
+        run_script "$name" "$(make_export)"
         [ "$status" -eq 1 ]
         [[ "$output" == *"BOOT (/dev/sdb1) has a link at or under multibootusb/grub, which this does not follow. Nothing was changed." ]]
     done
@@ -811,4 +822,152 @@ EOF2
     [[ "$output" == *"BOOT (/dev/sdb1) is left mounted, as it may no longer be the stick this script mounted."* ]]
     [[ "$output" != *"The stick holds the export"* ]]
     run ! grep -q '^udisksctl unmount' "$STUB_LOG"
+}
+
+@test "The scripts that take no argument stop with their usage, exit 64, before they look for BOOT" {
+    local name arg
+    for name in stick-copy-menu stick-restore-menu; do
+        for arg in --help -h x; do
+            : > "$STUB_LOG"
+            run_tool "$name" "$arg"
+            [ "$status" -eq 64 ]
+            [ "$output" = "Usage: $name.sh, which takes no argument. docs/migration.md says what it does." ]
+            run ! grep -q '^lsblk\|^udisksctl' "$STUB_LOG"
+        done
+    done
+    stick_untouched
+    [ ! -e "$HOME/.local" ]
+}
+
+@test "The root among several mounts of one device still tells that this Linux runs from the stick" {
+    local name dir
+    dir=$(make_export)
+    # MOUNTPOINTS joins a device's mounts with an escaped newline; MOUNTPOINT names one of them.
+    printf 'NAME="%s" PKNAME="%s" TYPE="crypt" MOUNTPOINT="%s" MOUNTPOINTS="%s"\n' \
+        /dev/mapper/root /dev/sdb2 /home '/home\x0a/' >> "$FAKE/lsblk"
+    for name in "${SCRIPTS[@]}"; do
+        run_script "$name" "$dir"
+        [ "$status" -eq 1 ]
+        [ "$output" = "A partition of the stick is in use on this PC (/): this Linux runs from the stick, where kernel-updater writes BOOT itself. Use these steps on another Linux PC. Nothing was changed." ]
+    done
+    run ! grep -q '^udisksctl' "$STUB_LOG"
+    # An lsblk older than util-linux 2.37 knows no MOUNTPOINTS: MOUNTPOINT is read instead.
+    : > "$FAKE/lsblk"
+    default_disks
+    row /dev/mapper/root /dev/sdb2 crypt "" ext4 "" "" /
+    mkstub lsblk << 'EOF2'
+[[ $* != *MOUNTPOINTS* ]] || { echo "lsblk: unknown column: MOUNTPOINTS" >&2; exit 1; }
+cat "$FAKE/lsblk"
+EOF2
+    run_tool stick-copy-menu
+    [ "$status" -eq 1 ]
+    [ "$output" = "A partition of the stick is in use on this PC (/): this Linux runs from the stick, where kernel-updater writes BOOT itself. Use these steps on another Linux PC. Nothing was changed." ]
+    # And with no such partition, the older lsblk finds BOOT as before.
+    : > "$FAKE/lsblk"
+    default_disks
+    run_tool stick-copy-menu
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"The copy matches the stick." ]]
+}
+
+@test "A rerun reads each file from the stick, not the PC's cache, and flushes BOOT before it reports success" {
+    local dir name real_sync real_dd real_cp
+    dir=$(make_export)
+    real_sync=$(command -v sync) real_dd=$(command -v dd) real_cp=$(command -v cp)
+    # The flush after kali.cfg is put in place fails, as when the stick was pulled.
+    mkstub sync << 'EOF2'
+[[ $1 != -f ]]
+EOF2
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Writing kali.cfg to the stick failed after it was put in place"* ]]
+    mkstub sync << EOF2
+exec $(printf '%q' "$real_sync") "\$@"
+EOF2
+    mkstub dd << EOF2
+exec $(printf '%q' "$real_dd") "\$@"
+EOF2
+    cp "$dir/grub.cfg" "$STICK/multibootusb/grub/grub.cfg"
+    : > "$STUB_LOG"
+    run_tool stick-copy-export "$dir"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Copied 0 changed file(s); the others were on the stick already."* ]]
+    grep -qx "dd if=$STICK/multibootusb/grub/kali.cfg iflag=nocache count=0 status=none" "$STUB_LOG"
+    grep -qx "dd if=$STICK/multibootusb/grub/grub.cfg iflag=nocache count=0 status=none" "$STUB_LOG"
+    grep -qx "sync -f -- $STICK/multibootusb/grub" "$STUB_LOG"
+    # When that last flush fails, no success is reported, also when nothing was written.
+    mkstub sync << EOF2
+[[ \$* != "-f -- $STICK/multibootusb/grub" ]] || exit 1
+exec $(printf '%q' "$real_sync") "\$@"
+EOF2
+    # A copy of the menu as the stick holds it, so that stick-restore-menu.sh writes nothing.
+    mkdir -p "$COPIES"
+    "$real_cp" -R "$STICK/multibootusb/grub" "$COPIES/stick-grub-20261202-100000"
+    printf '5ca1ab1e' > "$COPIES/stick-grub-20261202-100000.stick"
+    for name in stick-copy-export stick-restore-menu; do
+        : > "$STUB_LOG"
+        run_script "$name" "$dir"
+        [ "$status" -eq 1 ]
+        [[ "$output" == *"Type yes to go on: Writing to the stick failed at the end, after 0 file(s), so the stick may not hold them whole. Do not boot the stick: run this again." ]]
+        grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+    done
+}
+
+@test "A file put back that the stick does not hold, read past the PC's cache, is reported as differing" {
+    local real_dd
+    make_copy 20261202-100000 5ca1ab1e "saved menu"
+    real_dd=$(command -v dd)
+    # The stick returns other bytes for grub.cfg once its pages are dropped from the cache.
+    mkstub dd << EOF2
+[[ \$1 != if=*/grub/grub.cfg ]] || printf 'stale\r\n' > "\${1#if=}"
+exec $(printf '%q' "$real_dd") "\$@"
+EOF2
+    run_tool stick-restore-menu
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"file(s) on the stick differ from the copy: the old menu is not back. Run this again." ]]
+    [[ "$output" != *"is the saved one again"* ]]
+}
+
+@test "Ctrl-C while the menu is copied, or before the copy gets its name, leaves nothing behind" {
+    mkstub cp << 'EOF2'
+mkdir -p -- "${@: -1}" && printf 'menu' > "${@: -1}/grub.cfg"
+kill -INT "$PPID"
+sleep 1
+EOF2
+    run_tool stick-copy-menu
+    [ "$status" -eq 130 ]
+    [ -z "$(ls -A "$COPIES")" ]
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+    # Ctrl-C once the note of the stick is written, as the copy is named: mv does nothing.
+    rm "$STUB_BIN/cp"
+    mkstub mv << EOF2
+if [[ \$* == *.partial* ]]; then
+    kill -INT "\$PPID"
+    sleep 1
+    exit 0
+fi
+exec $(printf '%q' "$(command -v mv)") "\$@"
+EOF2
+    : > "$STUB_LOG"
+    run_tool stick-copy-menu
+    [ "$status" -eq 130 ]
+    grep -q '^mv -T -- .*\.partial' "$STUB_LOG"
+    [ -z "$(ls -A "$COPIES")" ]
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
+}
+
+@test "A grub.cfg that cannot be read once the copies were checked stops the script, printing no empty sum" {
+    local real_sha
+    real_sha=$(command -v sha256sum)
+    # sha256sum on stdin, as the last sums read grub.cfg, fails; on named files, as the
+    # comparison of the folders before them reads, it works.
+    mkstub sha256sum << EOF2
+(( \$# > 0 )) || exit 1
+exec $(printf '%q' "$real_sha") "\$@"
+EOF2
+    run_tool stick-copy-menu
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Cannot read $STICK/multibootusb/grub/grub.cfg." ]]
+    [[ "$output" != *"SHA-256 on the stick: "$'\n'* && "$output" != *"The copy matches the stick."* ]]
+    grep -qx 'udisksctl unmount -b /dev/sdb1' "$STUB_LOG"
 }

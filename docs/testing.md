@@ -97,13 +97,18 @@ those of one suite. The suites in `tests/` run with stub tools and need no root:
     - each refusal that
       [migration.md, The scripts on a Linux PC](migration.md#the-scripts-on-a-linux-pc) names,
       those of root and of an NTFS BOOT among them;
+    - an argument to a script that takes none, a usage error;
+    - a root among several mounts of the stick, also from an lsblk without `MOUNTPOINTS`;
     - each mounts only a BOOT that is not mounted, the two that write only after a `yes`, and
       unmounts only what it mounted;
     - the copy of the menu, the export and the restored menu, each of the right stick;
     - a file that changed after the question;
     - a file that reads back different, and a failed flush, each of which stops the run before
       the next file;
-    - Ctrl-C during a copy and during the unmount;
+    - a run after a failed flush, which reads the stick past the PC's cache and flushes BOOT
+      before it reports success;
+    - a `grub.cfg` whose sum cannot be read once the copies were checked;
+    - Ctrl-C during a copy, which leaves nothing unfinished, and during the unmount;
     - a stick swapped in under the same name, during the question or during the writes.
 
 ## Suites that change the system

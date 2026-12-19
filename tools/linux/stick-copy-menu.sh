@@ -3,7 +3,8 @@
 # ~/.local/share/kernel-updater/stick-grub, which it makes when it is missing, and print its path
 # and the SHA-256 of grub.cfg on the stick and in the copy. Reads a FAT or an NTFS BOOT, mounted
 # read-only when it is not mounted, and writes nothing on the stick. The copy gets its dated name
-# only once it matches the stick. Exits 1, saying why, when BOOT is not there or the copy fails.
+# only once it matches the stick. Exits 1, saying why, when BOOT is not there or the copy fails;
+# 64 when given an argument, as it takes none.
 
 here=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 # shellcheck source=tools/linux/stick.sh
@@ -19,6 +20,7 @@ give_up() {
     ks_stop "$@"
 }
 
+ks_no_args "$@"
 ks_not_root
 ks_need lsblk findmnt udisksctl sha256sum pgrep find xargs sort
 ks_find_boot
@@ -31,6 +33,9 @@ target="$folder/stick-grub-$(date +%Y%m%d-%H%M%S)"
 partial="$target.partial"
 [[ ! -e $target && ! -e $partial && ! -e $target.stick ]] || ks_stop "$target exists already:" \
     "run this again in a second. Nothing was changed."
+# Both removed at the exit until the copy has its name: Ctrl-C leaves no half copy, nor a note
+# of the stick without its copy. Neither was there before.
+KS_PARTIAL=("$partial" "$target.stick")
 cp -R --preserve=timestamps -- "$source" "$partial" ||
     give_up "The copy failed, as cp says above. The stick was not changed; run this again."
 on_stick=$(ks_tree_sums "$source") ||
@@ -47,10 +52,14 @@ if [[ -n $KS_ID ]]; then
 fi
 mv -T -- "$partial" "$target" ||
     give_up "Cannot name the copy $target. The stick was not changed; run this again."
+KS_PARTIAL=()
+# Outside printf's arguments, so that a sum that cannot be read stops the script.
+sum_stick=$(ks_sha256 "$source/grub.cfg") || exit 1
+sum_copy=$(ks_sha256 "$target/grub.cfg") || exit 1
 printf '%s\n' "Copied BOOT ($KS_DEV) multibootusb/grub to: $target" \
     "Files: $(grep -c . <<< "$on_stick") on the stick, $(grep -c . <<< "$in_copy") in the copy" \
-    "grub.cfg SHA-256 on the stick: $(ks_sha256 "$source/grub.cfg")" \
-    "grub.cfg SHA-256 in the copy:  $(ks_sha256 "$target/grub.cfg")"
+    "grub.cfg SHA-256 on the stick: $sum_stick" \
+    "grub.cfg SHA-256 in the copy:  $sum_copy"
 if [[ -z $KS_ID ]]; then
     echo "lsblk does not say which stick this is, so the copy names none; stick-restore-menu.sh" \
         "then asks you to check that it is this stick's."
