@@ -772,7 +772,7 @@ rolled back yet: finalize, then menu, then system. `-n` shows what it would rest
     happens, for example, after kernel updates removed them. The stick would be left without a
     Kali entry that boots. The menu stage then stays.
   - `kali.cfg` stays on partition 1, unused. Check's `kali-menu` item fails until you delete it
-    from Windows or a Linux PC, or run the menu stage again.
+    from Windows, or from a Linux PC when BOOT is FAT, or run the menu stage again.
   - The old `grub.cfg` is exported instead of written in the cases
     [internals.md, Partition 1](internals.md#partition-1) names for any write, such as on FAT
     without `--write-fat`. Copy it as

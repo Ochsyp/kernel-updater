@@ -14,7 +14,7 @@ commands in; [internals.md](internals.md#partition-1) says how partition 1 is re
 ## lint
 
 ```text
-kernel-updater lint [--floor VERSION] [--grub-dir DIR] [--strict] [--porcelain] FILE...
+kernel-updater lint [--floor VERSION] [--grub-dir DIR]... [--strict] [--porcelain] FILE...
 ```
 
 `lint` checks GRUB configs for errors GRUB reports only at boot. It finds:
@@ -27,7 +27,8 @@ kernel-updater lint [--floor VERSION] [--grub-dir DIR] [--strict] [--porcelain] 
 - encrypted entries between MultiBootUSB's `#start` and `#end` markers.
 
 Findings name the kind of identifier. `grub-script-check`, when installed, adds a syntax check.
-`lint` exits 2 on an error, or on a warning with `--strict`, and 66 when it cannot read a file.
+`lint` exits 2 on an error, or on a warning with `--strict`. It exits 64 on a usage error, 66 when
+it cannot read a file or a list, and 78 on a bad configuration.
 
 - `--floor VERSION` is the oldest GRUB the files must run on: 2.02, 2.06, 2.12 or 2.14. It is
   `grub_floor` by default. Below 2.12, LUKS UUIDs written with dashes are errors, because older

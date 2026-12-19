@@ -326,11 +326,11 @@ fallback, and it stays as it is until the new one has booted.
 Unless `grub.cfg` sets a default, GRUB starts the first entry of MultiBootUSB's menu once its
 timeout runs out. To have it start "Kali GNU/Linux" instead:
 
-1. From Windows or a Linux PC, edit partition 1's `multibootusb/grub/grub.cfg` by hand. Keep
-   its CRLF line endings. On a Linux PC, `udisksctl mount -b /dev/disk/by-label/BOOT` mounts
-   the partition labelled BOOT and prints where; with another stick plugged in, check that it
-   mounted this stick's. vim keeps CRLF and shows `[dos]`. Then run
-   `udisksctl unmount -b /dev/disk/by-label/BOOT`.
+1. From Windows, or from a Linux PC when BOOT is FAT, edit partition 1's
+   `multibootusb/grub/grub.cfg` by hand. Keep its CRLF line endings. On a Linux PC,
+   `udisksctl mount -b /dev/disk/by-label/BOOT` mounts the partition labelled BOOT and prints
+   where; with another stick plugged in, check that it mounted this stick's. vim keeps CRLF and
+   shows `[dos]`. Then run `udisksctl unmount -b /dev/disk/by-label/BOOT`.
 2. Add this line after the one that sets `timeout`. When a line sets `default` already, change
    that line instead:
 
