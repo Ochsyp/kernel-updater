@@ -7,6 +7,11 @@ Each version is the GitHub release `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+
+- A test that each command line in `docs/commands.md` is the command's own usage line, and that
+  the exit codes it names for `lint` and `check` are those their usage names.
+
 ## [1.1.2] - 2026-12-19
 
 Sturdier steps from a Linux PC. Install it over 1.1.1 the same way; nothing is to be migrated,
